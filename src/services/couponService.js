@@ -96,10 +96,16 @@ export async function claimStep2(claimId, customerPin) {
       if (claim.attempts >= 3) {
         claim.status = 'rejected';
         saveMockClaims(claims);
-        throw new Error('too_many_attempts'); // Custom flag for attempt limit
+        const err = new Error('too_many_attempts');
+        err.attempts = claim.attempts;
+        err.attemptsLeft = 0;
+        throw err;
       }
       saveMockClaims(claims);
-      throw new Error('wrong_customer_pin');
+      const err = new Error('wrong_customer_pin');
+      err.attempts = claim.attempts;
+      err.attemptsLeft = Math.max(0, 3 - claim.attempts);
+      throw err;
     }
 
     // Success! Mark coupon as used in mock coupons list
@@ -117,6 +123,7 @@ export async function claimStep2(claimId, customerPin) {
     }
 
     return {
+      ok: true,
       claim_id: claimId,
       coupon_id: claim.coupon_id,
       customer_first_name: claim.customer_first_name,
@@ -124,10 +131,17 @@ export async function claimStep2(claimId, customerPin) {
     };
   }
 
-  const { data, error } = await supabase.rpc('claim_coupon_step2', {
-    p_claim_id: claimId, p_customer_pin: customerPin
+  const { data, error } = await supabase.rpc('claim_coupon_authorize', {
+    p_claim_id: claimId,
+    p_customer_pin: customerPin
   });
   if (error) throw new Error(error.message);
+  if (data && data.ok === false) {
+    const err = new Error(data.error || 'authorization_failed');
+    err.attemptsLeft = data.attempts_left;
+    err.attempts = data.attempts;
+    throw err;
+  }
   return data;
 }
 

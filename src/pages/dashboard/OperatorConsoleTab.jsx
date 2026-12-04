@@ -33,7 +33,7 @@ function useCountdown(expiresAt, onExpire) {
       const ms = new Date(expiresAt).getTime() - Date.now();
       if (ms <= 0) {
         setTimeLeft('00:00');
-        onExpire();
+        if (onExpire) onExpire();
         return;
       }
       const totalSecs = Math.floor(ms / 1000);
@@ -51,12 +51,11 @@ function useCountdown(expiresAt, onExpire) {
 }
 
 // Single Claim Card component
-function ClaimCard({ claim, onAuthorized, onRejected }) {
+function ClaimCard({ claim, onAuthorized, onRejected, onRefresh }) {
   const [p1, setP1] = useState('');
   const [p2, setP2] = useState('');
   const [p3, setP3] = useState('');
   const [error, setError] = useState('');
-  const [attempts, setAttempts] = useState(0);
   const [shaking, setShaking] = useState(false);
   const [loading, setLoading] = useState(false);
   const [authorized, setAuthorized] = useState(false);
@@ -66,10 +65,8 @@ function ClaimCard({ claim, onAuthorized, onRejected }) {
   const ref2 = useRef(null);
   const ref3 = useRef(null);
 
-  // Time expiry
-  const timeLeft = useCountdown(claim.expires_at, () => {
-    onRejected(claim.id);
-  });
+  // Time expiry countdown (server persists expiry on authorize)
+  const timeLeft = useCountdown(claim.expires_at);
 
   const handleP1Change = (e) => {
     const val = e.target.value.replace(/\D/g, '').slice(0, 3);
@@ -140,23 +137,31 @@ function ClaimCard({ claim, onAuthorized, onRejected }) {
       const msg = err.message || '';
       if (msg.includes('wrong_customer_pin')) {
         setShaking(true);
-        const nextAttempts = attempts + 1;
-        setAttempts(nextAttempts);
-        if (nextAttempts >= 3) {
-          setRejected(true);
-          setError('Wrong PIN. Claim auto-rejected after 3 attempts.');
-          setTimeout(() => {
-            onRejected(claim.id);
-          }, 2000);
+        if (typeof err.attempts === 'number') {
+          setError(`Wrong PIN. Attempt ${err.attempts}/3`);
+        } else if (typeof err.attemptsLeft === 'number') {
+          setError(`Wrong PIN. ${err.attemptsLeft} tries left`);
         } else {
-          setError(`Wrong PIN. Attempt ${nextAttempts}/3`);
+          setError('Wrong PIN. Try again.');
         }
       } else if (msg.includes('too_many_attempts')) {
         setRejected(true);
-        setError('Wrong PIN. Claim auto-rejected.');
+        setError('Wrong PIN. Claim auto-rejected after 3 attempts.');
         setTimeout(() => {
           onRejected(claim.id);
         }, 2000);
+      } else if (msg.includes('claim_expired')) {
+        setRejected(true);
+        setError('Claim expired. Ask the diner to start again.');
+        setTimeout(() => {
+          onRejected(claim.id);
+          if (onRefresh) onRefresh();
+        }, 2000);
+      } else if (msg.includes('claim_not_pending')) {
+        setError('This claim was already handled.');
+        setTimeout(() => {
+          if (onRefresh) onRefresh();
+        }, 1500);
       } else {
         setError('Authorization failed. Try again.');
       }
@@ -584,6 +589,7 @@ export default function OperatorConsoleTab({ company }) {
               claim={claim}
               onAuthorized={handleAuthorized}
               onRejected={handleRejected}
+              onRefresh={loadClaims}
             />
           ))}
         </div>
