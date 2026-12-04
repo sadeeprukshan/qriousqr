@@ -51,7 +51,7 @@ function useCountdown(expiresAt, onExpire) {
 }
 
 // Single Claim Card component
-function ClaimCard({ claim, onAuthorized, onRejected, onRefresh }) {
+function ClaimCard({ claim, onAuthorized, onRejected, onRefresh, onNotice }) {
   const [p1, setP1] = useState('');
   const [p2, setP2] = useState('');
   const [p3, setP3] = useState('');
@@ -146,19 +146,25 @@ function ClaimCard({ claim, onAuthorized, onRejected, onRefresh }) {
         }
       } else if (msg.includes('too_many_attempts')) {
         setRejected(true);
-        setError('Wrong PIN. Claim auto-rejected after 3 attempts.');
+        const text = 'Wrong PIN. Claim auto-rejected after 3 attempts.';
+        setError(text);
+        if (onNotice) onNotice(text);
         setTimeout(() => {
           onRejected(claim.id);
         }, 2000);
       } else if (msg.includes('claim_expired')) {
         setRejected(true);
-        setError('Claim expired. Ask the diner to start again.');
+        const text = 'Claim expired. Ask the diner to start again.';
+        setError(text);
+        if (onNotice) onNotice(text);
         setTimeout(() => {
           onRejected(claim.id);
           if (onRefresh) onRefresh();
         }, 2000);
       } else if (msg.includes('claim_not_pending')) {
-        setError('This claim was already handled.');
+        const text = 'This claim was already handled.';
+        setError(text);
+        if (onNotice) onNotice(text);
         setTimeout(() => {
           if (onRefresh) onRefresh();
         }, 1500);
@@ -357,6 +363,16 @@ export default function OperatorConsoleTab({ company }) {
   const [historyClaims, setHistoryClaims] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [soundOn, setSoundOn] = useState(sessionStorage.getItem('qriousqr:sound_notification') !== 'off');
+  const [notice, setNotice] = useState('');
+  const noticeTimerRef = useRef(null);
+
+  const showNotice = (msg) => {
+    setNotice(msg);
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => {
+      setNotice('');
+    }, 6000);
+  };
   
   const prevClaimsIdsRef = useRef([]);
 
@@ -532,6 +548,42 @@ export default function OperatorConsoleTab({ company }) {
         </button>
       </div>
 
+      {notice && (
+        <div
+          role="alert"
+          style={{
+            background: '#FEF2F2',
+            border: '1px solid #FCA5A5',
+            color: '#B91C1C',
+            borderRadius: '12px',
+            padding: '12px 16px',
+            fontSize: '13px',
+            fontWeight: '700',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px'
+          }}
+        >
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice('')}
+            style={{
+              border: 'none',
+              background: 'transparent',
+              color: '#B91C1C',
+              fontWeight: '700',
+              cursor: 'pointer',
+              fontSize: '14px'
+            }}
+            aria-label="Dismiss"
+          >
+            x
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-soft)' }}>
           Loading pending claims...
@@ -590,6 +642,7 @@ export default function OperatorConsoleTab({ company }) {
               onAuthorized={handleAuthorized}
               onRejected={handleRejected}
               onRefresh={loadClaims}
+              onNotice={showNotice}
             />
           ))}
         </div>
