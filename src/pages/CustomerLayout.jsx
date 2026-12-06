@@ -17,7 +17,8 @@ export default function CustomerLayout() {
 
   // Auth Guard
   if (!user || !isCustomer) {
-    return <Navigate to="/customer/login" replace />;
+    const redirect = encodeURIComponent(`${location.pathname}${location.search}`);
+    return <Navigate to={`/customer/login?redirect=${redirect}`} replace />;
   }
 
   return (

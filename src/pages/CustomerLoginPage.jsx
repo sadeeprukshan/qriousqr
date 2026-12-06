@@ -33,10 +33,19 @@ const T = {
   }
 };
 
+function getSafeCustomerRedirect(raw) {
+  if (!raw || typeof raw !== 'string') return '/customer';
+  if (raw === '/customer' || raw.startsWith('/customer/') || raw.startsWith('/customer?')) {
+    return raw;
+  }
+  return '/customer';
+}
+
 export default function CustomerLoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { checkCustomerStatus } = useAuth();
+  const { user, isCustomer, loading: authLoading, checkCustomerStatus } = useAuth();
+  const redirectTarget = getSafeCustomerRedirect(searchParams.get('redirect'));
 
   const { lang, toggleLang } = useLang();
   const [identifier, setIdentifier] = useState('');
@@ -80,6 +89,13 @@ export default function CustomerLoginPage() {
       }
     }
   }, []);
+
+  // Redirect already signed-in customers straight to target page
+  useEffect(() => {
+    if (!authLoading && user && isCustomer) {
+      navigate(redirectTarget, { replace: true });
+    }
+  }, [authLoading, user, isCustomer, navigate, redirectTarget]);
 
   // Prefill email query param
   useEffect(() => {
@@ -140,7 +156,7 @@ export default function CustomerLoginPage() {
         localStorage.setItem('qrious:session', JSON.stringify(mockCustomerSession));
 
         // Reload window to let AuthProvider pick up new mock session
-        window.location.href = '/customer';
+        window.location.href = redirectTarget;
       } else {
         // Live Supabase Authentication
         if (!raw.includes('@')) {
@@ -174,7 +190,7 @@ export default function CustomerLoginPage() {
           return;
         }
 
-        window.location.href = '/customer';
+        navigate(redirectTarget, { replace: true });
       }
     } catch (err) {
       console.error(err);

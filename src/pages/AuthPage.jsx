@@ -85,7 +85,7 @@ const CURRENCIES = [
 ];
 
 export default function AuthPage() {
-  const { signIn, signUp, user, isSuperAdmin } = useAuth();
+  const { signIn, signUp, user, isSuperAdmin, isCustomer, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   
@@ -202,23 +202,27 @@ export default function AuthPage() {
 
   // Auth redirect guards
   useEffect(() => {
-    // Do not redirect while a PKCE code exchange is still in progress —
+    // Wait for role resolution before auto-redirecting signed-in users
+    if (authLoading) return;
+    // Do not redirect while a PKCE code exchange is still in progress -
     // otherwise a recovery link (?code=xxx&mode=reset) races: session
     // gets set, this effect fires, and bounces the user to /dashboard
     // before the reset form ever renders.
     if (codeExchangePending) return;
-    // Do not redirect while completing a password recovery — the user needs
+    // Do not redirect while completing a password recovery - the user needs
     // to stay on this page long enough to enter a new password.
     if (isResetMode) return;
 
     if (user) {
-      if (isSuperAdmin) {
+      if (isCustomer) {
+        navigate('/customer', { replace: true });
+      } else if (isSuperAdmin) {
         navigate('/admin', { replace: true });
       } else {
         navigate(inviteToken ? `/invite/${inviteToken}` : '/dashboard', { replace: true });
       }
     }
-  }, [user, isSuperAdmin, navigate, inviteToken, isResetMode, codeExchangePending]);
+  }, [authLoading, user, isSuperAdmin, isCustomer, navigate, inviteToken, isResetMode, codeExchangePending]);
 
   // Form Fields
   const [email, setEmail] = useState('');

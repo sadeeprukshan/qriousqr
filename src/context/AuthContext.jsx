@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { supabase, isMockMode } from '../supabaseClient.js';
 import { KANTAMI_TAGS } from '../services/dataService.js';
 import { isMockSuperAdmin, seedMockAdmins } from '../services/adminService.js';
@@ -28,85 +28,117 @@ const DEFAULT_MOCK_USER = {
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  
+  const [sessionLoading, setSessionLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [resolvedUserId, setResolvedUserId] = useState(null);
+
   const [memberships, setMemberships] = useState([]);
   const [currentCompanyId, setCurrentCompanyId] = useState('');
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [isCustomer, setIsCustomer] = useState(false);
   const [customer, setCustomer] = useState(null);
 
+  const resolvingUserIdRef = useRef(null);
+  const latestUserRef = useRef(null);
+  latestUserRef.current = user;
+  const isCustomerRef = useRef(false);
+
+  const loading = sessionLoading || actionLoading || (Boolean(user) && resolvedUserId !== user.id);
+
   const isPremium = useMemo(() => {
     return customer?.tier === 'premium';
   }, [customer]);
 
-  const checkCustomerStatus = async (usr) => {
+  const checkCustomerStatus = useCallback(async (usr, { isStale } = {}) => {
     if (!usr) {
-      setIsCustomer(false);
-      setCustomer(null);
+      if (!isStale?.()) {
+        isCustomerRef.current = false;
+        setIsCustomer(false);
+        setCustomer(null);
+      }
       return false;
     }
     if (isMockMode) {
       try {
         const mockCusts = JSON.parse(localStorage.getItem('qriousqr:mock_customer_users') || '[]');
         const matched = mockCusts.find(c => c.email.toLowerCase() === usr.email.toLowerCase());
+        if (isStale?.()) return false;
         if (matched) {
+          isCustomerRef.current = true;
           setIsCustomer(true);
           const tier = matched.email.toLowerCase() === 'diner@qriousqr.local' ? 'premium' : (matched.tier || 'regular');
           setCustomer({ ...matched, tier });
           return true;
-        } else {
-          setIsCustomer(false);
-          setCustomer(null);
-          return false;
         }
-      } catch {
+        isCustomerRef.current = false;
         setIsCustomer(false);
         setCustomer(null);
         return false;
-      }
-    } else {
-      try {
-        const { data, error } = await supabase.rpc('customer_me');
-        const isCust = !error && Array.isArray(data) && data.length > 0;
-        setIsCustomer(isCust);
-        if (isCust) {
-          setCustomer(data[0]);
-        } else {
+      } catch {
+        if (!isStale?.()) {
+          isCustomerRef.current = false;
+          setIsCustomer(false);
           setCustomer(null);
         }
-        return isCust;
-      } catch {
-        setIsCustomer(false);
-        setCustomer(null);
         return false;
       }
     }
-  };
 
-  const checkSuperAdminStatus = async (usr) => {
+    const callCustomerMe = async () => {
+      const { data, error } = await supabase.rpc('customer_me');
+      if (error) throw error;
+      return data;
+    };
+
+    try {
+      const data = await callCustomerMe();
+      if (isStale?.()) return false;
+      const isCust = Array.isArray(data) && data.length > 0;
+      isCustomerRef.current = isCust;
+      setIsCustomer(isCust);
+      setCustomer(isCust ? data[0] : null);
+      return isCust;
+    } catch {
+      // Transient failure (network/timeout): retry once after ~1s
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      if (isStale?.()) return false;
+      try {
+        const data = await callCustomerMe();
+        if (isStale?.()) return false;
+        const isCust = Array.isArray(data) && data.length > 0;
+        isCustomerRef.current = isCust;
+        setIsCustomer(isCust);
+        setCustomer(isCust ? data[0] : null);
+        return isCust;
+      } catch {
+        // Still failing: preserve existing isCustomer=true rather than flipping to false
+        return isCustomerRef.current;
+      }
+    }
+  }, []);
+
+  const checkSuperAdminStatus = useCallback(async (usr, { isStale } = {}) => {
     if (!usr) {
-      setIsSuperAdmin(false);
+      if (!isStale?.()) setIsSuperAdmin(false);
       return false;
     }
     if (isMockMode) {
       const isSA = isMockSuperAdmin(usr.email);
-      setIsSuperAdmin(isSA);
+      if (!isStale?.()) setIsSuperAdmin(isSA);
       return isSA;
-    } else {
-      try {
-        const { data, error } = await supabase.rpc('is_super_admin');
-        if (error) throw error;
-        const isSA = !!data;
-        setIsSuperAdmin(isSA);
-        return isSA;
-      } catch (err) {
-        console.error('Error checking super admin status:', err);
-        setIsSuperAdmin(false);
-        return false;
-      }
     }
-  };
+    try {
+      const { data, error } = await supabase.rpc('is_super_admin');
+      if (error) throw error;
+      const isSA = !!data;
+      if (!isStale?.()) setIsSuperAdmin(isSA);
+      return isSA;
+    } catch (err) {
+      console.error('Error checking super admin status:', err);
+      if (!isStale?.()) setIsSuperAdmin(false);
+      return false;
+    }
+  }, []);
 
   // Initialize Auth
   useEffect(() => {
@@ -128,35 +160,24 @@ export function AuthProvider({ children }) {
         if (storedSession) {
           const parsed = JSON.parse(storedSession);
           setSession(parsed);
-          setUser(parsed.user);
-          if (parsed.user) {
-            checkSuperAdminStatus(parsed.user);
-          }
+          setUser(parsed.user ?? null);
         }
       } catch (e) {
         console.error(e);
       }
-      setLoading(false);
+      setSessionLoading(false);
     } else {
       // Live Supabase Auth setup
       supabase.auth.getSession().then(({ data: { session } }) => {
         setSession(session);
         setUser(session?.user ?? null);
-        if (session?.user) {
-          checkSuperAdminStatus(session.user);
-        }
-        setLoading(false);
+        setSessionLoading(false);
       });
 
-      const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-        setSession(session);
-        setUser(session?.user ?? null);
-        if (session?.user) {
-          checkSuperAdminStatus(session.user);
-        } else {
-          setIsSuperAdmin(false);
-        }
-        setLoading(false);
+      const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+        setSession(nextSession);
+        setUser(nextSession?.user ?? null);
+        setSessionLoading(false);
       });
 
       return () => {
@@ -165,14 +186,17 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  // Load memberships when user is loaded
-  const refreshMemberships = async () => {
-    if (!user) {
-      setMemberships([]);
-      setCurrentCompanyId('');
+  // Load memberships for a user
+  const refreshMemberships = useCallback(async (targetUser, { isStale } = {}) => {
+    const activeUser = targetUser !== undefined ? targetUser : latestUserRef.current;
+    if (!activeUser) {
+      if (!isStale?.()) {
+        setMemberships([]);
+        setCurrentCompanyId('');
+      }
       return;
     }
-    
+
     if (isMockMode) {
       const list = [];
       for (let i = 0; i < localStorage.length; i++) {
@@ -181,8 +205,8 @@ export function AuthProvider({ children }) {
           try {
             const data = JSON.parse(localStorage.getItem(key));
             if (data?.company) {
-              const isOwner = data.company.owner_id === user.id;
-              const member = data.members?.find(m => m.user_id === user.id);
+              const isOwner = data.company.owner_id === activeUser.id;
+              const member = data.members?.find(m => m.user_id === activeUser.id);
               if (isOwner || member) {
                 list.push({
                   id: data.company.id,
@@ -198,17 +222,21 @@ export function AuthProvider({ children }) {
           } catch (e) { /* ignore */ }
         }
       }
+      if (isStale?.()) return;
       setMemberships(list);
       if (list.length > 0) {
         const owned = list.find(m => m.role === 'owner');
         setCurrentCompanyId(owned ? owned.id : list[0].id);
+      } else {
+        setCurrentCompanyId('');
       }
     } else {
       const { data: memberRows, error } = await supabase
         .from('company_members')
         .select('role, company_id, company:companies(id, slug, name_en, name_ar, status, status_reason)')
-        .eq('user_id', user.id);
-        
+        .eq('user_id', activeUser.id);
+
+      if (isStale?.()) return;
       if (error) {
         console.error('Error loading company memberships:', error);
         return;
@@ -228,15 +256,42 @@ export function AuthProvider({ children }) {
       if (list.length > 0) {
         const owned = list.find(m => m.role === 'owner');
         setCurrentCompanyId(owned ? owned.id : list[0].id);
+      } else {
+        setCurrentCompanyId('');
       }
     }
-  };
+  }, []);
 
+  // Single role-resolution effect keyed on user.id (not user object reference)
+  const userId = user?.id ?? null;
   useEffect(() => {
-    refreshMemberships();
-    checkSuperAdminStatus(user);
-    checkCustomerStatus(user);
-  }, [user]);
+    if (!userId) {
+      resolvingUserIdRef.current = null;
+      setMemberships([]);
+      setCurrentCompanyId('');
+      setIsSuperAdmin(false);
+      isCustomerRef.current = false;
+      setIsCustomer(false);
+      setCustomer(null);
+      setResolvedUserId(null);
+      return;
+    }
+
+    const activeUser = latestUserRef.current;
+    resolvingUserIdRef.current = userId;
+    const isStale = () => resolvingUserIdRef.current !== userId;
+
+    (async () => {
+      await Promise.all([
+        refreshMemberships(activeUser, { isStale }),
+        checkSuperAdminStatus(activeUser, { isStale }),
+        checkCustomerStatus(activeUser, { isStale })
+      ]);
+      if (!isStale()) {
+        setResolvedUserId(userId);
+      }
+    })();
+  }, [userId, refreshMemberships, checkSuperAdminStatus, checkCustomerStatus]);
 
   const currentCompany = useMemo(() => {
     return memberships.find(m => m.id === currentCompanyId) || null;
@@ -248,7 +303,7 @@ export function AuthProvider({ children }) {
 
   // Sign In function
   const signIn = async (email, password) => {
-    setLoading(true);
+    setActionLoading(true);
     try {
       if (isMockMode) {
         seedMockAdmins();
@@ -322,13 +377,13 @@ export function AuthProvider({ children }) {
     } catch (err) {
       return { data: null, error: err };
     } finally {
-      setLoading(false);
+      setActionLoading(false);
     }
   };
 
   // Sign Up function
   const signUp = async ({ email, password, restNameEn, restNameAr, slug, country, currency, inviteToken = null }) => {
-    setLoading(true);
+    setActionLoading(true);
     try {
       if (isMockMode) {
         const users = JSON.parse(localStorage.getItem('qrious:mock_users') || '[]');
@@ -425,7 +480,7 @@ export function AuthProvider({ children }) {
         return { data: { user: mockSession.user }, error: null };
       } else {
         if (!password || password.length < 6 || password.length > 72) {
-          throw new Error('Password must be 6–72 characters.');
+          throw new Error('Password must be 6-72 characters.');
         }
         const { data, error } = await supabase.auth.signUp({
           email,
@@ -472,30 +527,47 @@ export function AuthProvider({ children }) {
     } catch (err) {
       return { data: null, error: err };
     } finally {
-      setLoading(false);
+      setActionLoading(false);
     }
   };
 
   // Sign Out function
   const signOut = async () => {
-    setLoading(true);
+    setActionLoading(true);
     try {
       if (isMockMode) {
         localStorage.removeItem('qrious:session');
         localStorage.removeItem('qriousqr:mock_customer_session');
+        resolvingUserIdRef.current = null;
         setSession(null);
         setUser(null);
+        setMemberships([]);
+        setCurrentCompanyId('');
+        setIsSuperAdmin(false);
+        isCustomerRef.current = false;
         setIsCustomer(false);
+        setCustomer(null);
+        setResolvedUserId(null);
         return { error: null };
       } else {
         const { error } = await supabase.auth.signOut();
         if (error) throw error;
+        resolvingUserIdRef.current = null;
+        setSession(null);
+        setUser(null);
+        setMemberships([]);
+        setCurrentCompanyId('');
+        setIsSuperAdmin(false);
+        isCustomerRef.current = false;
+        setIsCustomer(false);
+        setCustomer(null);
+        setResolvedUserId(null);
         return { error: null };
       }
     } catch (err) {
       return { error: err };
     } finally {
-      setLoading(false);
+      setActionLoading(false);
     }
   };
 

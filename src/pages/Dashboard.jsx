@@ -1331,7 +1331,7 @@ export default function Dashboard() {
 
   const handleSignOut = async () => {
     await signOut();
-    navigate('/', { replace: true });
+    navigate('/auth', { replace: true });
   };
 
   if (loading) {

@@ -147,6 +147,7 @@ function SuperAdminGate({ children }) {
 
 function CustomerGate({ children }) {
   const { user, isCustomer, loading } = useAuth();
+  const location = useLocation();
   
   if (loading) {
     return (
@@ -156,7 +157,8 @@ function CustomerGate({ children }) {
     );
   }
   if (!user || !isCustomer) {
-    return <Navigate to="/customer/login" replace />;
+    const redirect = encodeURIComponent(`${location.pathname}${location.search}`);
+    return <Navigate to={`/customer/login?redirect=${redirect}`} replace />;
   }
   return children || <Outlet />;
 }
