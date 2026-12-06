@@ -32,6 +32,8 @@ const T = {
     enterMerchantPin: 'Enter Restaurant PIN',
     merchantPinSub: 'Ask the waiter for the restaurant\'s 6-digit PIN to initiate redemption.',
     wrongMerchantPin: 'That PIN doesn\'t match. Please try again.',
+    wrongMerchantPinTries: 'That PIN doesn\'t match. {n} tries left.',
+    tooManyMerchantAttempts: 'Too many wrong PINs. Try again at {time}.',
     wrongCustomerPin: 'Incorrect PIN. Ask the waiter to check the entered number.',
     claimExpired: 'This claim request has expired. Please try again.',
     tooManyAttempts: 'Claim rejected. The waiter entered the wrong PIN 3 times.',
@@ -72,6 +74,8 @@ const T = {
     enterMerchantPin: 'أدخل رمز المطعم',
     merchantPinSub: 'اطلب من النادل الرمز المكون من ٦ أرقام لبدء عملية الاسترداد.',
     wrongMerchantPin: 'الرمز غير صحيح. يرجى المحاولة مرة أخرى.',
+    wrongMerchantPinTries: 'الرمز غير صحيح. تبقى {n} محاولات',
+    tooManyMerchantAttempts: 'محاولات خاطئة كثيرة. حاول مرة أخرى عند {time}',
     wrongCustomerPin: 'الرمز غير صحيح. اطلب من النادل التحقق من المدخلات.',
     claimExpired: 'انتهت صلاحية طلب الاسترداد هذا. يرجى المحاولة مرة أخرى.',
     tooManyAttempts: 'تم رفض الطلب. أدخل النادل الرمز الخاطئ ٣ مرات.',
@@ -123,6 +127,13 @@ function WineGlassIcon() {
   );
 }
 
+function formatLockoutTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
 export default function CustomerRestaurantSpace() {
   const { slug } = useParams();
   const navigate = useNavigate();
@@ -149,6 +160,9 @@ export default function CustomerRestaurantSpace() {
   const [claimLoading, setClaimLoading] = useState(false);
   const [countdownText, setCountdownText] = useState('03:00');
   const [shake, setShake] = useState(false);
+  const [lockedUntil, setLockedUntil] = useState(null);
+
+  const isLockedOut = Boolean(lockedUntil && new Date(lockedUntil).getTime() > Date.now());
 
   const t = T[lang];
   const isRtl = lang === 'ar';
@@ -209,8 +223,22 @@ export default function CustomerRestaurantSpace() {
   };
 
   useEffect(() => {
+    setLockedUntil(null);
     loadRestaurant();
   }, [slug]);
+
+  useEffect(() => {
+    if (!lockedUntil) return;
+    const ms = new Date(lockedUntil).getTime() - Date.now();
+    if (ms <= 0) {
+      setLockedUntil(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setLockedUntil(null);
+    }, ms);
+    return () => clearTimeout(timer);
+  }, [lockedUntil]);
 
   // Load Customer PIN
   useEffect(() => {
@@ -385,12 +413,13 @@ export default function CustomerRestaurantSpace() {
     setSelectedCoupon(coupon);
     setMerchantPinInput('');
     setClaimError('');
+    setLockedUntil(null);
     setClaimState('merchant_pin');
   };
 
   const handleStep1Submit = async (e) => {
     e.preventDefault();
-    if (!selectedCoupon) return;
+    if (!selectedCoupon || isLockedOut) return;
     setClaimError('');
     setClaimLoading(true);
     setShake(false);
@@ -405,14 +434,24 @@ export default function CustomerRestaurantSpace() {
 
     try {
       const data = await claimStep1(selectedCoupon.id, cleanPin);
+      setLockedUntil(null);
       setClaimId(data.claim_id);
       setClaimExpiresAt(data.expires_at);
       setClaimState('waiting');
     } catch (err) {
       console.error(err);
       const msg = err.message || '';
-      if (msg.includes('wrong_merchant_pin')) {
-        setClaimError(t.wrongMerchantPin);
+      if (msg.includes('too_many_attempts')) {
+        const until = err.lockedUntil || new Date(Date.now() + 15 * 60000).toISOString();
+        setLockedUntil(until);
+        setClaimError(t.tooManyMerchantAttempts.replace('{time}', formatLockoutTime(until)));
+        setShake(true);
+      } else if (msg.includes('wrong_merchant_pin')) {
+        const text =
+          typeof err.attemptsLeft === 'number'
+            ? t.wrongMerchantPinTries.replace('{n}', String(err.attemptsLeft))
+            : t.wrongMerchantPin;
+        setClaimError(text);
         setShake(true);
       } else if (msg.includes('coupon_not_available')) {
         setClaimError(t.claimFailed);
@@ -969,7 +1008,7 @@ export default function CustomerRestaurantSpace() {
                   </button>
                   <button
                     type="submit"
-                    disabled={claimLoading || merchantPinInput.length !== 6}
+                    disabled={claimLoading || merchantPinInput.length !== 6 || isLockedOut}
                     style={{
                       flex: 1,
                       padding: '12px',
@@ -979,8 +1018,8 @@ export default function CustomerRestaurantSpace() {
                       border: 'none',
                       fontSize: '14px',
                       fontWeight: '700',
-                      cursor: 'pointer',
-                      opacity: (claimLoading || merchantPinInput.length !== 6) ? 0.7 : 1
+                      cursor: (claimLoading || merchantPinInput.length !== 6 || isLockedOut) ? 'not-allowed' : 'pointer',
+                      opacity: (claimLoading || merchantPinInput.length !== 6 || isLockedOut) ? 0.7 : 1
                     }}
                   >
                     {claimLoading ? '...' : t.submit}

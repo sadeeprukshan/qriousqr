@@ -59,10 +59,17 @@ export async function claimStep1(couponId, merchantPin) {
     return { claim_id: claimId, category, expires_at: expiresAt };
   }
 
-  const { data, error } = await supabase.rpc('claim_coupon_step1', {
-    p_coupon_id: couponId, p_merchant_pin: merchantPin
+  const { data, error } = await supabase.rpc('claim_coupon_start', {
+    p_coupon_id: couponId,
+    p_merchant_pin: merchantPin
   });
   if (error) throw new Error(error.message);
+  if (data && data.ok === false) {
+    const err = new Error(data.error || 'claim_failed');
+    err.attemptsLeft = data.attempts_left;
+    err.lockedUntil = data.locked_until;
+    throw err;
+  }
   return data;
 }
 

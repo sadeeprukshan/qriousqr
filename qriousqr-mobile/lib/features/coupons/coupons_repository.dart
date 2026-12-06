@@ -1,6 +1,21 @@
 import '../../config/supabase_client.dart';
 import '../../shared/auth_state.dart';
 
+class CouponClaimException implements Exception {
+  final String code;
+  final int? attemptsLeft;
+  final DateTime? lockedUntil;
+
+  CouponClaimException(
+    this.code, {
+    this.attemptsLeft,
+    this.lockedUntil,
+  });
+
+  @override
+  String toString() => code;
+}
+
 class CouponModel {
   final String id;
   final String companyId;
@@ -70,16 +85,29 @@ class CouponsRepository {
 
   Future<Map<String, dynamic>?> claimCouponStep1(String couponId, String merchantPin) async {
     try {
-      final res = await supabase.rpc('claim_coupon_step1', params: {
+      final res = await supabase.rpc('claim_coupon_start', params: {
         'p_coupon_id': couponId,
         'p_merchant_pin': merchantPin,
       });
+      Map<String, dynamic>? map;
       if (res is List && res.isNotEmpty) {
-        return Map<String, dynamic>.from(res.first);
+        map = Map<String, dynamic>.from(res.first);
       } else if (res is Map) {
-        return Map<String, dynamic>.from(res);
+        map = Map<String, dynamic>.from(res);
       }
-      return null;
+      if (map != null && map['ok'] == false) {
+        final code = (map['error'] as String?) ?? 'claim_failed';
+        final attemptsLeft = (map['attempts_left'] as num?)?.toInt();
+        final lockedUntilRaw = map['locked_until'];
+        final lockedUntil =
+            lockedUntilRaw != null ? DateTime.tryParse(lockedUntilRaw.toString()) : null;
+        throw CouponClaimException(
+          code,
+          attemptsLeft: attemptsLeft,
+          lockedUntil: lockedUntil,
+        );
+      }
+      return map;
     } catch (e) {
       rethrow;
     }

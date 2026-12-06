@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../design_system/colors.dart';
 import '../../design_system/components/q_button.dart';
@@ -9,11 +10,13 @@ import 'coupons_repository.dart';
 class ClaimStep1Sheet extends StatefulWidget {
   final CouponModel coupon;
   final Function(String claimId, DateTime expiresAt) onSuccess;
+  final CouponsRepository? repository;
 
   const ClaimStep1Sheet({
     super.key,
     required this.coupon,
     required this.onSuccess,
+    this.repository,
   });
 
   @override
@@ -21,18 +24,50 @@ class ClaimStep1Sheet extends StatefulWidget {
 }
 
 class _ClaimStep1SheetState extends State<ClaimStep1Sheet> {
-  final _repository = CouponsRepository();
+  late final CouponsRepository _repository = widget.repository ?? CouponsRepository();
   final _pinController = TextEditingController();
   bool _isLoading = false;
   String? _errorMsg;
+  DateTime? _lockedUntil;
+  Timer? _unlockTimer;
+
+  bool get _isLockedOut =>
+      _lockedUntil != null && _lockedUntil!.isAfter(DateTime.now());
 
   @override
   void dispose() {
+    _unlockTimer?.cancel();
     _pinController.dispose();
     super.dispose();
   }
 
+  String _formatLocalTime(DateTime dt) {
+    final local = dt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '$hh:$mm';
+  }
+
+  void _scheduleUnlock(DateTime until) {
+    _unlockTimer?.cancel();
+    final delay = until.difference(DateTime.now());
+    if (delay.isNegative || delay == Duration.zero) {
+      setState(() {
+        _lockedUntil = null;
+      });
+      return;
+    }
+    _unlockTimer = Timer(delay, () {
+      if (mounted) {
+        setState(() {
+          _lockedUntil = null;
+        });
+      }
+    });
+  }
+
   Future<void> _handleVerify() async {
+    if (_isLockedOut) return;
     final pin = _pinController.text.trim();
     if (pin.length < 4) {
       setState(() {
@@ -60,13 +95,44 @@ class _ClaimStep1SheetState extends State<ClaimStep1Sheet> {
           _isLoading = false;
         });
       }
+    } on CouponClaimException catch (e) {
+      if (mounted) {
+        final isArabic = languageState.isArabic;
+        setState(() {
+          if (e.code == 'too_many_attempts') {
+            final until =
+                e.lockedUntil ?? DateTime.now().add(const Duration(minutes: 15));
+            _lockedUntil = until;
+            _scheduleUnlock(until);
+            final timeStr = _formatLocalTime(until);
+            _errorMsg = isArabic
+                ? 'محاولات خاطئة كثيرة. حاول مرة أخرى عند $timeStr'
+                : 'Too many wrong PINs. Try again at $timeStr.';
+          } else if (e.code == 'wrong_merchant_pin') {
+            if (e.attemptsLeft != null) {
+              _errorMsg = isArabic
+                  ? 'الرمز غير صحيح. تبقى ${e.attemptsLeft} محاولات'
+                  : 'That PIN doesn\'t match. ${e.attemptsLeft} tries left.';
+            } else {
+              _errorMsg = isArabic
+                  ? 'الرمز غير صحيح. يرجى المحاولة مرة أخرى.'
+                  : 'That PIN doesn\'t match. Please try again.';
+            }
+          } else {
+            _errorMsg = isArabic
+                ? 'فشلت عملية الاسترداد. يرجى المحاولة مرة أخرى.'
+                : 'Claim failed. Please try again.';
+          }
+          _isLoading = false;
+        });
+      }
     } catch (e) {
       if (mounted) {
         final msg = e.toString();
         setState(() {
           if (msg.contains('premium_required')) {
-            _errorMsg = languageState.isArabic 
-                ? 'كوبونات BOGO متاحة للعملاء المميزين فقط.' 
+            _errorMsg = languageState.isArabic
+                ? 'كوبونات BOGO متاحة للعملاء المميزين فقط.'
                 : 'BOGO coupons are for Premium customers only.';
           } else {
             _errorMsg = languageState.isArabic ? 'رمز التحقق خاطئ. يرجى المحاولة مرة أخرى.' : 'Invalid PIN. Please try again.';
@@ -128,7 +194,7 @@ class _ClaimStep1SheetState extends State<ClaimStep1Sheet> {
                   decoration: BoxDecoration(
                     color: QColors.dangerBg,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: QColors.dangerFg.withOpacity(0.2)),
+                    border: Border.all(color: QColors.dangerFg.withValues(alpha: 0.2)),
                   ),
                   child: Text(
                     _errorMsg!,
@@ -174,7 +240,7 @@ class _ClaimStep1SheetState extends State<ClaimStep1Sheet> {
                     child: QButton.primary(
                       label: isArabic ? 'تأكيد' : 'Verify',
                       isLoading: _isLoading,
-                      onPressed: _handleVerify,
+                      onPressed: _isLockedOut ? null : _handleVerify,
                     ),
                   ),
                 ],
