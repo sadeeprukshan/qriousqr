@@ -36,6 +36,26 @@ export const setDisplayReceiptLabel = (id, label) =>
 export const setKdsSettings = async (id, settings) =>
   one(await rpc('operator_set_kds_settings', { p_id: id, p_settings: settings }));
 
+export const getKitchenReport = ({
+  from,
+  to,
+  branchId = null,
+  tz = null,
+  lateMinutes = null,
+  limit = 5000,
+}) =>
+  rpc('operator_kitchen_report', {
+    p_from: from,
+    p_to: to,
+    p_branch_id: branchId || null,
+    p_tz: tz || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Riyadh',
+    p_late_minutes:
+      lateMinutes === '' || lateMinutes === null || lateMinutes === undefined
+        ? null
+        : Number(lateMinutes),
+    p_limit: limit,
+  });
+
 // Android app for printer mode (served from the website's public/downloads folder)
 export const COUNTER_APK_URL = '/downloads/qriousqr-counter.apk';
 // For older 32-bit Android tablets that say "App not installed" with the main APK

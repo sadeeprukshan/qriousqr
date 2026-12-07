@@ -1,0 +1,640 @@
+/* Kitchen report (KDS analytics) - theme tokens only, zero raw hex, full RTL and A4 landscape print */
+
+.kr-root {
+  --kr-bg: var(--bg);
+  --kr-surface: var(--surface);
+  --kr-surface-2: var(--surface-2);
+  --kr-border: var(--border);
+  --kr-text: var(--text);
+  --kr-muted: var(--text-muted);
+  --kr-soft: var(--text-soft);
+  --kr-accent: var(--primary-color);
+  --kr-accent-soft: var(--primary-soft);
+  --kr-teal: var(--secondary-color);
+  --kr-teal-soft: color-mix(in srgb, var(--secondary-color) 12%, transparent);
+  --kr-ok: hsl(152, 65%, 34%);
+  --kr-ok-bg: hsla(152, 65%, 36%, 0.12);
+  --kr-warn: hsl(34, 88%, 40%);
+  --kr-warn-bg: hsla(38, 92%, 50%, 0.14);
+  --kr-late: hsl(0, 72%, 50%);
+  --kr-late-bg: hsla(0, 74%, 52%, 0.12);
+  --kr-info: hsl(217, 76%, 48%);
+  --kr-info-bg: hsla(217, 76%, 48%, 0.12);
+
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  font-family: var(--font-en);
+  color: var(--kr-text);
+}
+
+.kr-root[dir="rtl"] {
+  font-family: var(--font-ar);
+}
+
+/* ---------- Card ---------- */
+.kr-card {
+  background: var(--kr-surface);
+  border: 1px solid var(--kr-border);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  box-shadow: var(--shadow-sm);
+}
+
+.kr-card-title {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--kr-text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* ---------- Filter bar ---------- */
+.kr-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.kr-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.kr-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.kr-preset-btn {
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--kr-border);
+  background: var(--kr-surface-2);
+  color: var(--kr-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.kr-preset-btn:hover {
+  border-color: var(--kr-accent);
+  color: var(--kr-text);
+}
+
+.kr-preset-btn--active {
+  background: var(--kr-accent);
+  border-color: var(--kr-accent);
+  color: var(--kr-surface);
+}
+
+.kr-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.kr-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--kr-soft);
+}
+
+.kr-input,
+.kr-select {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--kr-border);
+  background: var(--kr-bg);
+  color: var(--kr-text);
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+}
+
+.kr-input:focus,
+.kr-select:focus {
+  border-color: var(--kr-accent);
+}
+
+.kr-input--sm {
+  width: 90px;
+}
+
+.kr-exports {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.kr-btn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--kr-border);
+  background: var(--kr-surface);
+  color: var(--kr-text);
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.kr-btn:hover:not(:disabled) {
+  background: var(--kr-surface-2);
+  border-color: var(--kr-accent);
+}
+
+.kr-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.kr-btn--primary {
+  background: var(--kr-accent);
+  border-color: var(--kr-accent);
+  color: var(--kr-surface);
+}
+
+.kr-btn--primary:hover:not(:disabled) {
+  background: var(--kr-accent);
+  opacity: 0.92;
+}
+
+.kr-tz-note {
+  font-size: 11.5px;
+  color: var(--kr-soft);
+  font-weight: 600;
+}
+
+/* ---------- Info / Error Banners ---------- */
+.kr-alert {
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.kr-alert--info {
+  background: var(--kr-info-bg);
+  color: var(--kr-info);
+  border: 1px solid color-mix(in srgb, var(--kr-info) 30%, transparent);
+}
+
+.kr-alert--warn {
+  background: var(--kr-warn-bg);
+  color: var(--kr-warn);
+  border: 1px solid color-mix(in srgb, var(--kr-warn) 35%, transparent);
+}
+
+.kr-alert--error {
+  background: var(--kr-late-bg);
+  color: var(--kr-late);
+  border: 1px solid color-mix(in srgb, var(--kr-late) 35%, transparent);
+}
+
+/* ---------- KPI Grid ---------- */
+.kr-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 12px;
+}
+
+.kr-kpi-card {
+  background: var(--kr-surface);
+  border: 1px solid var(--kr-border);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kr-kpi-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--kr-soft);
+}
+
+.kr-kpi-val {
+  font-size: 24px;
+  font-weight: 900;
+  color: var(--kr-text);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.kr-kpi-val--ok {
+  color: var(--kr-ok);
+}
+
+.kr-kpi-val--late {
+  color: var(--kr-late);
+}
+
+.kr-kpi-sub {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--kr-muted);
+  line-height: 1.4;
+}
+
+.kr-kpi-sub--late {
+  color: var(--kr-late);
+}
+
+/* ---------- Charts Grid ---------- */
+.kr-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 960px) {
+  .kr-charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Tables ---------- */
+.kr-tables-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 960px) {
+  .kr-tables-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.kr-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.kr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.kr-table th {
+  text-align: start;
+  padding: 9px 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--kr-soft);
+  border-bottom: 1px solid var(--kr-border);
+  white-space: nowrap;
+  background: var(--kr-surface-2);
+}
+
+.kr-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--kr-border);
+  color: var(--kr-text);
+  vertical-align: middle;
+}
+
+.kr-table-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kr-table-row-clickable {
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.kr-table-row-clickable:hover {
+  background: var(--kr-surface-2);
+}
+
+.kr-expanded-cell {
+  background: var(--kr-bg);
+  padding: 12px 14px !important;
+}
+
+.kr-expanded-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  font-size: 12px;
+}
+
+.kr-expanded-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--kr-soft);
+}
+
+/* ---------- Chips & Badges ---------- */
+.kr-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.kr-chip--pos {
+  background: var(--kr-info-bg);
+  color: var(--kr-info);
+}
+
+.kr-chip--printer {
+  background: var(--kr-ok-bg);
+  color: var(--kr-ok);
+}
+
+.kr-chip--self {
+  background: var(--kr-warn-bg);
+  color: var(--kr-warn);
+}
+
+.kr-chip--manual {
+  background: var(--kr-surface-2);
+  color: var(--kr-muted);
+}
+
+.kr-chip--pending {
+  background: var(--kr-accent-soft);
+  color: var(--kr-accent);
+}
+
+.kr-chip--preparing {
+  background: var(--kr-warn-bg);
+  color: var(--kr-warn);
+}
+
+.kr-chip--ready {
+  background: var(--kr-teal-soft);
+  color: var(--kr-teal);
+}
+
+.kr-chip--delivered {
+  background: var(--kr-ok-bg);
+  color: var(--kr-ok);
+}
+
+.kr-chip--cancelled {
+  background: var(--kr-late-bg);
+  color: var(--kr-late);
+}
+
+.kr-chip--late {
+  background: var(--kr-late);
+  color: var(--kr-surface);
+}
+
+.kr-order-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.kr-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--kr-text);
+  cursor: pointer;
+}
+
+.kr-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--kr-muted);
+}
+
+.kr-empty {
+  text-align: center;
+  padding: 56px 20px;
+  border: 2px dashed var(--kr-border);
+  border-radius: var(--radius-md);
+  color: var(--kr-soft);
+}
+
+.kr-empty h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  color: var(--kr-text);
+}
+
+/* ---------- Dedicated Print Document (hidden on screen, shown on print) ---------- */
+.kr-print-doc {
+  display: none;
+}
+
+@page {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
+@media print {
+  /* Hide all dashboard chrome and non-print screen controls */
+  html[data-kr-print] .dashboard-sidebar,
+  html[data-kr-print] .sidebar,
+  html[data-kr-print] .sidebar-overlay,
+  html[data-kr-print] .content-header,
+  html[data-kr-print] .dashboard-alert,
+  html[data-kr-print] .q-success-toast,
+  html[data-kr-print] .kr-screen-only {
+    display: none !important;
+  }
+
+  html[data-kr-print] body,
+  html[data-kr-print] .dashboard-layout,
+  html[data-kr-print] .dashboard-content,
+  html[data-kr-print] .tab-pane-container {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: var(--surface) !important;
+  }
+
+  html[data-kr-print] .kr-print-doc {
+    display: block !important;
+    color: var(--text);
+    background: var(--surface);
+  }
+
+  .kr-print-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    border-bottom: 2px solid var(--border);
+  }
+
+  .kr-print-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .kr-print-logo {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    object-fit: cover;
+  }
+
+  .kr-print-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 900;
+  }
+
+  .kr-print-meta {
+    font-size: 10.5px;
+    color: var(--text-muted);
+    line-height: 1.45;
+    text-align: end;
+  }
+
+  .kr-print-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .kr-print-kpi {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 9px;
+  }
+
+  .kr-print-kpi-label {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--text-soft);
+  }
+
+  .kr-print-kpi-val {
+    font-size: 15px;
+    font-weight: 900;
+    margin-top: 2px;
+  }
+
+  .kr-print-kpi-sub {
+    font-size: 9px;
+    color: var(--text-muted);
+  }
+
+  .kr-print-section {
+    margin-bottom: 12px;
+  }
+
+  .kr-print-section-title {
+    margin: 0 0 6px;
+    font-size: 12.5px;
+    font-weight: 800;
+  }
+
+  .kr-print-two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .kr-print-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9.5px;
+  }
+
+  .kr-print-table thead {
+    display: table-header-group;
+  }
+
+  .kr-print-table tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .kr-print-table th {
+    text-align: start;
+    padding: 5px 6px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    font-weight: 800;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .kr-print-table td {
+    padding: 4px 6px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+
+  .kr-print-charts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .kr-print-chart-card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .kr-print-chart-card h4 {
+    margin: 0 0 6px;
+    font-size: 11.5px;
+    font-weight: 800;
+  }
+
+  .kr-print-footer {
+    margin-top: 12px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+    font-size: 9.5px;
+    color: var(--text-soft);
+    display: flex;
+    justify-content: space-between;
+  }
+}
