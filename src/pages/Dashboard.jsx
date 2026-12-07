@@ -337,7 +337,7 @@ export default function Dashboard() {
       console.error(e);
     }
     try {
-      const quickList = await operatorQuickOrdersList(['pending', 'ready']);
+      const quickList = await operatorQuickOrdersList(['pending', 'preparing', 'ready']);
       setActiveQuickOrdersCount(quickList.length);
     } catch (e) {
       console.error(e);

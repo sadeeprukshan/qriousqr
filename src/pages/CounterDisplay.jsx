@@ -39,10 +39,14 @@ function PairingScreen({ onPaired }) {
       await pairDisplay(code);
       onPaired();
     } catch (err) {
-      const m = (err.message || '').toLowerCase();
-      setError(m.includes('rate_limited')
-        ? 'Too many attempts. Wait a minute and try again.'
-        : 'That code is wrong or expired. Create a new one in the Dashboard.');
+      const m = `${err.message || ''} ${err.details || ''}`.toLowerCase();
+      if (m.includes('wrong_display_kind')) {
+        setError('This code is for a kitchen display. Open qriousqr.com/kds');
+      } else if (m.includes('rate_limited')) {
+        setError('Too many attempts. Wait a minute and try again.');
+      } else {
+        setError('That code is wrong or expired. Create a new one in the Dashboard.');
+      }
       setCode('');
     } finally {
       setBusy(false);
@@ -90,25 +94,50 @@ function OrderList({ title, titleAr, orders, color, big }) {
         <span style={{ fontSize: big ? '20px' : '16px', fontWeight: 800, color, fontFamily: 'var(--font-ar)' }}>{titleAr}</span>
       </div>
       {orders.length === 0 ? (
-        <div style={{ color: '#9CA3AF', fontSize: '15px', padding: '8px 0' }}>—</div>
+        <div style={{ color: '#9CA3AF', fontSize: '15px', padding: '8px 0' }}>-</div>
       ) : (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-          {orders.map((o) => (
-            <span
-              key={o.qr_token}
-              style={{
-                fontFamily: 'monospace', fontWeight: 900,
-                fontSize: big ? '30px' : '20px',
-                padding: big ? '10px 16px' : '6px 12px',
-                borderRadius: '12px',
-                color: big ? '#FFFFFF' : '#374151',
-                background: big ? color : '#F3F4F6',
-                animation: big && o._fresh ? 'counterPulse 1s ease-in-out 6' : 'none',
-              }}
-            >
-              #{o.order_number}
-            </span>
-          ))}
+          {orders.map((o) => {
+            const isCooking = !big && o.status === 'preparing';
+            return (
+              <span
+                key={o.qr_token}
+                data-status={o.status}
+                data-cooking={isCooking ? 'true' : undefined}
+                title={isCooking ? 'Cooking' : undefined}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontFamily: 'monospace', fontWeight: 900,
+                  fontSize: big ? '30px' : '20px',
+                  padding: big ? '10px 16px' : '6px 12px',
+                  borderRadius: '12px',
+                  color: big ? '#FFFFFF' : '#374151',
+                  background: big ? color : isCooking ? '#FEF3C7' : '#F3F4F6',
+                  border: isCooking ? '1.5px solid #F59E0B' : '1.5px solid transparent',
+                  animation: big && o._fresh ? 'counterPulse 1s ease-in-out 6' : 'none',
+                }}
+              >
+                {isCooking && (
+                  <span
+                    aria-label="Cooking"
+                    className="counter-cooking-dot"
+                    style={{
+                      width: '9px',
+                      height: '9px',
+                      borderRadius: '50%',
+                      backgroundColor: '#EA580C',
+                      display: 'inline-block',
+                      flexShrink: 0,
+                      animation: 'counterCookingPulse 1.4s ease-in-out infinite',
+                    }}
+                  />
+                )}
+                <span>#{o.order_number}</span>
+              </span>
+            );
+          })}
         </div>
       )}
     </div>
@@ -131,8 +160,8 @@ export default function CounterDisplay() {
       setState(s);
       setOffline(false);
     } catch (err) {
-      const m = (err.message || '').toLowerCase();
-      if (m.includes('display_revoked')) {
+      const m = `${err.message || ''} ${err.details || ''}`.toLowerCase();
+      if (m.includes('display_revoked') || m.includes('wrong_display_kind')) {
         clearDeviceToken();
         setToken(null);
         setState(null);
@@ -172,9 +201,12 @@ export default function CounterDisplay() {
   const orders = state.orders || [];
   const now = Date.now();
 
-  // Featured: newest pending order nobody has scanned yet, created in the last 10 minutes
+  // Featured: newest pending/preparing order nobody has scanned yet, created in the last 10 minutes
   const featured = orders.find(
-    (o) => o.status === 'pending' && !o.viewed_at && now - new Date(o.created_at).getTime() < FEATURE_WINDOW_MS
+    (o) =>
+      (o.status === 'pending' || o.status === 'preparing') &&
+      !o.viewed_at &&
+      now - new Date(o.created_at).getTime() < FEATURE_WINDOW_MS
   );
 
   // Ready list: highlight numbers that just turned ready (first seen < 15 s ago)
@@ -184,7 +216,7 @@ export default function CounterDisplay() {
       if (!readySeenRef.current.has(o.qr_token)) readySeenRef.current.set(o.qr_token, now);
       return { ...o, _fresh: now - readySeenRef.current.get(o.qr_token) < 15000 };
     });
-  const preparing = orders.filter((o) => o.status === 'pending');
+  const preparing = orders.filter((o) => o.status === 'pending' || o.status === 'preparing');
 
   const qrValue = featured ? `${origin}/track/${featured.qr_token}` : `${origin}/checkin/${state.checkin_code}`;
 
@@ -192,6 +224,7 @@ export default function CounterDisplay() {
     <div style={{ minHeight: '100vh', background: '#FAF8F5', display: 'flex', flexDirection: 'column', fontFamily: 'var(--font-en)', '--accent': color }}>
       <style>{`
         @keyframes counterPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+        @keyframes counterCookingPulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
         @keyframes counterIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
         .counter-body { display: flex; gap: 24px; padding: 24px; flex: 1; align-items: stretch; }
         @media (max-width: 860px) { .counter-body { flex-direction: column; } }

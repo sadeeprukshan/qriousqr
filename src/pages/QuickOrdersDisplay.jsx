@@ -21,7 +21,7 @@ export default function QuickOrdersDisplay() {
 
   const loadDisplayOrders = async () => {
     try {
-      const list = await operatorQuickOrdersList(['pending', 'ready']);
+      const list = await operatorQuickOrdersList(['pending', 'preparing', 'ready']);
       const prevMap = prevStatusMapRef.current;
 
       list.forEach((order) => {
@@ -109,7 +109,7 @@ export default function QuickOrdersDisplay() {
   }
 
   const visibleOrders = orders.filter(
-    (o) => (o.status === 'pending' || o.status === 'ready') && !hiddenReadyIds[o.id]
+    (o) => (o.status === 'pending' || o.status === 'preparing' || o.status === 'ready') && !hiddenReadyIds[o.id]
   );
 
   const trackerUrlFor = (qrToken) =>
@@ -175,7 +175,7 @@ export default function QuickOrdersDisplay() {
           )}
           <div>
             <h1 style={{ margin: 0, fontSize: '24px', fontWeight: '900', letterSpacing: '-0.02em' }}>
-              {currentCompany?.name_en || slug} — Order Pickup Board
+              {currentCompany?.name_en || slug} - Order Pickup Board
             </h1>
             <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: 'rgba(255,255,255,0.65)' }}>
               Scan your order&apos;s QR code with your phone camera to get alerted when it&apos;s ready
@@ -265,7 +265,7 @@ export default function QuickOrdersDisplay() {
                   #{order.order_number}
                 </div>
 
-                <OrderStatusPill status={order.status} />
+                <OrderStatusPill status={order.status} variant="quick" />
 
                 <div
                   style={{

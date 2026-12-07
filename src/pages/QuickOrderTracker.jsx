@@ -16,6 +16,11 @@ const T = {
     orderLabel: 'Order Number',
     preparing: 'Preparing your order',
     preparingSub: 'Hang tight! We will alert you as soon as it is ready.',
+    beingPrepared: 'Being prepared',
+    beingPreparedSub: 'The kitchen is preparing your order now. We will alert you as soon as it is ready.',
+    stepReceived: 'Received',
+    stepPreparing: 'Being prepared',
+    stepReady: 'Ready',
     readyTitle: '🎉 Ready for pickup!',
     readySub: 'Please head to the counter and show your order number.',
     deliveredTitle: 'Order delivered. Enjoy!',
@@ -29,12 +34,12 @@ const T = {
     promptLater: 'Not now',
     enableAlertsBtn: '🔔 Alert me when ready',
     enablingAlerts: 'Enabling…',
-    alertsOnChip: '✓ Alerts on — you can lock your phone',
+    alertsOnChip: '✓ Alerts on - you can lock your phone',
     alertsOnSubPush: 'Your phone will ring and show a notification when your order is ready.',
     alertsOnSubPlayer: 'Your phone will ring when your order is ready. Don’t close this page; locking the phone is fine.',
     stopAlarm: '🔕 Stop alarm',
     turnOff: 'Turn off alerts',
-    allSetToast: "You're all set — you can lock your phone now.",
+    allSetToast: "You're all set - you can lock your phone now.",
     readyBanner: '✓ Your order is READY',
     readyBannerHigh: '🚨 Please come to the counter NOW',
     errPermissionDenied: 'Notifications are blocked for this site, but the ringing alert is on. Don’t close this page.',
@@ -49,6 +54,11 @@ const T = {
     orderLabel: 'رقم الطلب',
     preparing: 'جاري تحضير طلبك',
     preparingSub: 'يرجى الانتظار! سنقوم بتنبيهك فور جهوزية طلبك.',
+    beingPrepared: 'قيد التحضير',
+    beingPreparedSub: 'يقوم المطبخ بتحضير طلبك الآن. سنقوم بتنبيهك فور جهوزيته.',
+    stepReceived: 'تم الاستلام',
+    stepPreparing: 'قيد التحضير',
+    stepReady: 'جاهز',
     readyTitle: '🎉 طلبك جاهز للاستلام!',
     readySub: 'يرجى التوجه إلى الكاونتر وإبراز رقم طلبك.',
     deliveredTitle: 'تم تسليم الطلب. صحتين!',
@@ -62,12 +72,12 @@ const T = {
     promptLater: 'ليس الآن',
     enableAlertsBtn: '🔔 نبّهني عند الجهوزية',
     enablingAlerts: 'جاري التفعيل…',
-    alertsOnChip: '✓ التنبيه مفعّل — يمكنك قفل هاتفك',
+    alertsOnChip: '✓ التنبيه مفعّل - يمكنك قفل هاتفك',
     alertsOnSubPush: 'سيرنّ هاتفك ويظهر إشعار عند جهوزية طلبك.',
     alertsOnSubPlayer: 'سيرنّ هاتفك عند جهوزية طلبك. لا تغلق هذه الصفحة، ويمكنك قفل الهاتف.',
     stopAlarm: '🔕 إيقاف الرنين',
     turnOff: 'إيقاف التنبيهات',
-    allSetToast: 'تم التفعيل — يمكنك قفل هاتفك الآن.',
+    allSetToast: 'تم التفعيل - يمكنك قفل هاتفك الآن.',
     readyBanner: '✓ طلبك جاهز للاستلام الآن',
     readyBannerHigh: '🚨 يرجى التوجه إلى الكاونتر الآن',
     errPermissionDenied: 'الإشعارات محظورة لهذا الموقع، لكن التنبيه بالرنين مفعّل. لا تغلق هذه الصفحة.',
@@ -87,7 +97,7 @@ function unlockAudio() {
     if (!AudioCtx) return;
     if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
     if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume().catch(() => {});
-    // Play a 1-sample silent buffer — required by iOS Safari to fully unlock
+    // Play a 1-sample silent buffer - required by iOS Safari to fully unlock
     const buf = sharedAudioCtx.createBuffer(1, 1, 22050);
     const src = sharedAudioCtx.createBufferSource();
     src.buffer = buf;
@@ -174,7 +184,7 @@ export default function QuickOrderTracker() {
 
   // The "message": ask once, as soon as an active order is on screen
   useEffect(() => {
-    const active = order && (order.status === 'pending' || order.status === 'ready');
+    const active = order && (order.status === 'pending' || order.status === 'preparing' || order.status === 'ready');
     if (active && !alertsOn && !promptDismissed) setShowPrompt(true);
   }, [order?.status, alertsOn, promptDismissed]);
 
@@ -224,7 +234,7 @@ export default function QuickOrderTracker() {
       setShowReadyBanner(false);
     }, 10000);
     if (typeof document !== 'undefined') {
-      document.title = `🔔 READY — Order #${orderNum}`;
+      document.title = `🔔 READY - Order #${orderNum}`;
     }
   };
 
@@ -236,7 +246,7 @@ export default function QuickOrderTracker() {
           triggerReadyAlertEffects(data.order_number);
         } else if (!prevStatusRef.current && data.status === 'ready') {
           if (typeof document !== 'undefined') {
-            document.title = `🔔 READY — Order #${data.order_number}`;
+            document.title = `🔔 READY - Order #${data.order_number}`;
           }
         }
         prevStatusRef.current = data.status;
@@ -314,7 +324,7 @@ export default function QuickOrderTracker() {
   const handleEnableAlerts = async () => {
     setShowPrompt(false);
     setPushError('');
-    // Both must start synchronously inside this tap — no `await` before them.
+    // Both must start synchronously inside this tap - no `await` before them.
     unlockAudio();
     const playStarted = playerRef.current.start({
       orderNumber: order.order_number,
@@ -434,7 +444,12 @@ export default function QuickOrderTracker() {
   let statusHeading = t.preparing;
   let statusSub = t.preparingSub;
 
-  if (order.status === 'ready') {
+  if (order.status === 'preparing') {
+    cardBg = primaryColor;
+    cardText = '#FFFFFF';
+    statusHeading = t.beingPrepared;
+    statusSub = t.beingPreparedSub;
+  } else if (order.status === 'ready') {
     cardBg = '#0E7C7B';
     cardText = '#FFFFFF';
     statusHeading = t.readyTitle;
@@ -451,7 +466,20 @@ export default function QuickOrderTracker() {
     statusSub = order.cancelled_reason ? `${t.cancelledReasonPrefix}${order.cancelled_reason}` : '';
   }
 
-  const isOrderActive = order.status === 'pending' || order.status === 'ready';
+  const isOrderActive = order.status === 'pending' || order.status === 'preparing' || order.status === 'ready';
+  const isWaitingOrPreparing = order.status === 'pending' || order.status === 'preparing';
+  const progressStepIndex =
+    order.status === 'ready' || order.status === 'delivered'
+      ? 2
+      : order.status === 'preparing'
+        ? 1
+        : 0;
+  const progressSteps = [
+    { key: 'pending', label: t.stepReceived },
+    { key: 'preparing', label: t.stepPreparing },
+    { key: 'ready', label: t.stepReady },
+  ];
+  const isLightCard = order.status === 'delivered' || order.status === 'cancelled';
 
   return (
     <div
@@ -510,7 +538,7 @@ export default function QuickOrderTracker() {
             animation: 'readyBannerDrop 0.3s ease-out',
           }}
         >
-          {bannerHigh ? t.readyBannerHigh : t.readyBanner} — #{order.order_number}
+          {bannerHigh ? t.readyBannerHigh : t.readyBanner} - #{order.order_number}
         </div>
       )}
 
@@ -566,7 +594,7 @@ export default function QuickOrderTracker() {
             boxShadow:
               order.status === 'ready'
                 ? '0 20px 40px rgba(14, 124, 123, 0.3)'
-                : order.status === 'pending'
+                : isWaitingOrPreparing
                 ? '0 20px 40px rgba(255, 87, 34, 0.22)'
                 : '0 8px 24px rgba(0,0,0,0.05)',
             transition: 'all 0.35s ease',
@@ -586,6 +614,7 @@ export default function QuickOrderTracker() {
           </div>
 
           <div
+            dir="ltr"
             style={{
               fontSize: '54px',
               fontWeight: '900',
@@ -593,6 +622,7 @@ export default function QuickOrderTracker() {
               letterSpacing: '0.04em',
               lineHeight: 1.05,
               marginBottom: '20px',
+              unicodeBidi: 'isolate',
             }}
           >
             #{order.order_number}
@@ -610,7 +640,7 @@ export default function QuickOrderTracker() {
             }}
           >
             <span>{statusHeading}</span>
-            {order.status === 'pending' && (
+            {isWaitingOrPreparing && (
               <span style={{ display: 'inline-flex', gap: '4px', alignItems: 'center' }}>
                 {[0, 1, 2].map((i) => (
                   <span
@@ -641,6 +671,99 @@ export default function QuickOrderTracker() {
             >
               {statusSub}
             </p>
+          )}
+
+          {/* 3-step progress line: Received -> Being prepared -> Ready */}
+          {order.status !== 'cancelled' && (
+            <div
+              role="list"
+              aria-label="Order progress"
+              style={{
+                marginTop: '24px',
+                paddingTop: '18px',
+                borderTop: isLightCard ? '1px solid rgba(31, 41, 55, 0.14)' : '1px solid rgba(255, 255, 255, 0.22)',
+                display: 'flex',
+                alignItems: 'flex-start',
+                justifyContent: 'space-between',
+                gap: '4px',
+              }}
+            >
+              {progressSteps.map((step, idx) => {
+                const isDone = idx < progressStepIndex;
+                const isCurrent = idx === progressStepIndex;
+                const activeDotBg = isLightCard ? '#0E7C7B' : '#FFFFFF';
+                const activeDotFg = isLightCard ? '#FFFFFF' : cardBg;
+                const inactiveDotBg = isLightCard ? 'rgba(31, 41, 55, 0.15)' : 'rgba(255, 255, 255, 0.22)';
+                const lineDoneBg = isLightCard ? '#0E7C7B' : '#FFFFFF';
+                const linePendingBg = isLightCard ? 'rgba(31, 41, 55, 0.14)' : 'rgba(255, 255, 255, 0.28)';
+
+                return (
+                  <React.Fragment key={step.key}>
+                    <div
+                      role="listitem"
+                      aria-current={isCurrent ? 'step' : undefined}
+                      data-step={step.key}
+                      data-step-state={isCurrent ? 'current' : isDone ? 'done' : 'upcoming'}
+                      style={{
+                        flex: '0 0 auto',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: '6px',
+                        width: '88px',
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: '28px',
+                          height: '28px',
+                          borderRadius: '50%',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: '13px',
+                          fontWeight: '900',
+                          backgroundColor: isCurrent || isDone ? activeDotBg : inactiveDotBg,
+                          color: isCurrent || isDone ? activeDotFg : cardText,
+                          boxShadow: isCurrent
+                            ? isLightCard
+                              ? '0 0 0 4px rgba(14, 124, 123, 0.2)'
+                              : '0 0 0 4px rgba(255, 255, 255, 0.3)'
+                            : 'none',
+                          transition: 'all 0.25s ease',
+                        }}
+                      >
+                        {isDone ? '✓' : idx + 1}
+                      </div>
+                      <span
+                        style={{
+                          fontSize: '11.5px',
+                          fontWeight: isCurrent ? '900' : '600',
+                          opacity: isCurrent || isDone ? 1 : 0.65,
+                          lineHeight: 1.25,
+                        }}
+                      >
+                        {step.label}
+                      </span>
+                    </div>
+
+                    {idx < progressSteps.length - 1 && (
+                      <div
+                        aria-hidden="true"
+                        style={{
+                          flex: 1,
+                          height: '3px',
+                          borderRadius: '999px',
+                          marginTop: '13px',
+                          backgroundColor: idx < progressStepIndex ? lineDoneBg : linePendingBg,
+                          transition: 'background-color 0.25s ease',
+                        }}
+                      />
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </div>
           )}
         </div>
 

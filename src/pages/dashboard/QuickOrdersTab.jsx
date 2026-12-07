@@ -17,7 +17,8 @@ export default function QuickOrdersTab({ company, branches }) {
   const [selectedBranchId, setSelectedBranchId] = useState('');
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [activeSubTab, setActiveSubTab] = useState('pending'); // 'pending' | 'ready' | 'delivered' | 'cancelled'
+  const [activeSubTab, setActiveSubTab] = useState('pending'); // 'pending' | 'preparing' | 'ready' | 'delivered' | 'cancelled'
+  const [expandedOrderIds, setExpandedOrderIds] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState('');
 
@@ -51,7 +52,7 @@ export default function QuickOrdersTab({ company, branches }) {
   const loadOrders = async () => {
     if (!company?.id) return;
     try {
-      const data = await operatorQuickOrdersList(['pending', 'ready', 'delivered', 'cancelled']);
+      const data = await operatorQuickOrdersList(['pending', 'preparing', 'ready', 'delivered', 'cancelled']);
       setOrders(data);
     } catch (err) {
       console.error('Error loading quick orders:', err);
@@ -151,15 +152,15 @@ export default function QuickOrdersTab({ company, branches }) {
     }
   };
 
-  const handleMarkReady = async (order) => {
+  const handleStartPreparing = async (order) => {
     try {
       setOrders((prev) =>
         prev.map((o) =>
-          o.id === order.id ? { ...o, status: 'ready', ready_at: new Date().toISOString() } : o
+          o.id === order.id ? { ...o, status: 'preparing', preparing_at: new Date().toISOString() } : o
         )
       );
-      await operatorQuickOrderSetStatus(order.id, 'ready');
-      setToastMessage(`Order #${order.order_number} marked Ready — Web Push alert sent!`);
+      await operatorQuickOrderSetStatus(order.id, 'preparing');
+      setToastMessage(`Order #${order.order_number} moved to Preparing`);
       setToastVisible(true);
       loadOrders();
     } catch (err) {
@@ -168,7 +169,24 @@ export default function QuickOrdersTab({ company, branches }) {
     }
   };
 
-  // "Notify again" (normal) or "High alert" (louder siren) — rings the customer's phone again
+  const handleMarkReady = async (order) => {
+    try {
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === order.id ? { ...o, status: 'ready', ready_at: new Date().toISOString() } : o
+        )
+      );
+      await operatorQuickOrderSetStatus(order.id, 'ready');
+      setToastMessage(`Order #${order.order_number} marked Ready - Web Push alert sent!`);
+      setToastVisible(true);
+      loadOrders();
+    } catch (err) {
+      console.error(err);
+      loadOrders();
+    }
+  };
+
+  // "Notify again" (normal) or "High alert" (louder siren) - rings the customer's phone again
   const handleRealert = async (order, level) => {
     setRealertingId(order.id);
     setRealertError((prev) => ({ ...prev, [order.id]: '' }));
@@ -186,7 +204,7 @@ export default function QuickOrdersTab({ company, branches }) {
       setRealertError((prev) => ({
         ...prev,
         [order.id]: msg.includes('too_soon')
-          ? 'Just alerted — wait a few seconds before alerting again.'
+          ? 'Just alerted - wait a few seconds before alerting again.'
           : msg.includes('order_not_ready')
           ? 'Only Ready orders can be re-alerted.'
           : 'Could not alert the customer. Try again.',
@@ -549,11 +567,12 @@ export default function QuickOrdersTab({ company, branches }) {
               flexWrap: 'wrap',
             }}
           >
-            {['pending', 'ready', 'delivered', 'cancelled'].map((tab) => {
+            {['pending', 'preparing', 'ready', 'delivered', 'cancelled'].map((tab) => {
               const count = orders.filter((o) => o.status === tab).length;
               const isActive = activeSubTab === tab;
               const labels = {
                 pending: 'Pending',
+                preparing: 'Preparing',
                 ready: 'Ready',
                 delivered: 'Delivered',
                 cancelled: 'Cancelled',
@@ -620,7 +639,18 @@ export default function QuickOrdersTab({ company, branches }) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {filteredOrders.map((order) => {
                 const subsCount = Number(order.push_subs_count || 0);
-                const isActiveOrder = order.status === 'pending' || order.status === 'ready';
+                const isActiveOrder =
+                  order.status === 'pending' || order.status === 'preparing' || order.status === 'ready';
+                const orderItems = Array.isArray(order.items) && order.items.length > 0 ? order.items : null;
+                const orderItemsText = !orderItems && order.items_text ? String(order.items_text).trim() : '';
+                const isExpanded = !!expandedOrderIds[order.id];
+                const compactItemsSummary = orderItems
+                  ? orderItems
+                      .map((it) => `${it.qty ?? it.quantity ?? 1} x ${it.name || it.name_ar || ''}`)
+                      .join(', ')
+                  : '';
+                const toggleExpand = () =>
+                  setExpandedOrderIds((prev) => ({ ...prev, [order.id]: !prev[order.id] }));
 
                 return (
                   <div
@@ -704,6 +734,14 @@ export default function QuickOrdersTab({ company, branches }) {
                           }}
                         >
                           <span>Created {getRelativeTime(order.created_at)}</span>
+                          {order.status === 'preparing' && order.preparing_at && (
+                            <>
+                              <span>•</span>
+                              <span style={{ color: '#B45309', fontWeight: '600' }}>
+                                Preparing {getRelativeTime(order.preparing_at)}
+                              </span>
+                            </>
+                          )}
                           {order.status === 'ready' && order.ready_at && (
                             <>
                               <span>•</span>
@@ -733,11 +771,110 @@ export default function QuickOrdersTab({ company, branches }) {
                             </>
                           )}
                         </div>
+
+                        {orderItems && (
+                          <div style={{ marginTop: '6px' }}>
+                            <button
+                              type="button"
+                              onClick={toggleExpand}
+                              aria-expanded={isExpanded}
+                              style={{
+                                border: 'none',
+                                background: 'none',
+                                padding: 0,
+                                cursor: 'pointer',
+                                fontSize: '12px',
+                                fontWeight: '700',
+                                color: 'var(--text)',
+                                textAlign: 'left',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                              }}
+                            >
+                              <span style={{ color: 'var(--text-soft)', fontSize: '10px' }}>
+                                {isExpanded ? '▼' : '▶'}
+                              </span>
+                              <span>{compactItemsSummary}</span>
+                            </button>
+                            {isExpanded && (
+                              <ul
+                                style={{
+                                  margin: '6px 0 0 0',
+                                  padding: '8px 12px',
+                                  listStyle: 'none',
+                                  backgroundColor: '#FAF8F5',
+                                  borderRadius: '8px',
+                                  border: '1px solid var(--border)',
+                                  fontSize: '12px',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '4px',
+                                }}
+                              >
+                                {orderItems.map((it, idx) => (
+                                  <li key={idx}>
+                                    <strong>{it.qty ?? it.quantity ?? 1} x</strong> {it.name || it.name_ar}
+                                    {Array.isArray(it.modifiers) && it.modifiers.length > 0 && (
+                                      <div style={{ paddingInlineStart: '16px', color: 'var(--text-soft)' }}>
+                                        + {it.modifiers.join(', ')}
+                                      </div>
+                                    )}
+                                    {it.note && (
+                                      <div style={{ paddingInlineStart: '16px', color: '#B45309', fontStyle: 'italic' }}>
+                                        {it.note}
+                                      </div>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        )}
+
+                        {orderItemsText && (
+                          <div style={{ marginTop: '6px' }}>
+                            <button
+                              type="button"
+                              onClick={toggleExpand}
+                              aria-expanded={isExpanded}
+                              style={{
+                                border: '1px solid var(--border)',
+                                backgroundColor: '#FAF8F5',
+                                color: 'var(--text)',
+                                borderRadius: '6px',
+                                padding: '3px 8px',
+                                fontSize: '11px',
+                                fontWeight: '700',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {isExpanded ? '▼ Receipt' : '▶ Receipt'}
+                            </button>
+                            {isExpanded && (
+                              <pre
+                                style={{
+                                  margin: '6px 0 0 0',
+                                  padding: '10px 12px',
+                                  backgroundColor: '#FAF8F5',
+                                  borderRadius: '8px',
+                                  border: '1px solid var(--border)',
+                                  fontSize: '11px',
+                                  fontFamily: 'monospace',
+                                  whiteSpace: 'pre-wrap',
+                                  maxWidth: '420px',
+                                }}
+                              >
+                                {orderItemsText}
+                              </pre>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                      <OrderStatusPill status={order.status} />
+                      <OrderStatusPill status={order.status} variant="quick" />
 
                       {/* Show QR icon button for pending/ready rows */}
                       {isActiveOrder && (
@@ -770,7 +907,23 @@ export default function QuickOrdersTab({ company, branches }) {
                       )}
 
                       {order.status === 'pending' && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleStartPreparing(order)}
+                            style={{
+                              backgroundColor: '#FEF3C7',
+                              color: '#B45309',
+                              border: '1px solid #F59E0B',
+                              borderRadius: '6px',
+                              padding: '7px 14px',
+                              fontSize: '13px',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Start preparing
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleMarkReady(order)}
@@ -785,7 +938,43 @@ export default function QuickOrdersTab({ company, branches }) {
                               cursor: 'pointer',
                             }}
                           >
-                            Prepared
+                            Ready
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCancelOrderObj(order)}
+                            style={{
+                              border: 'none',
+                              background: 'none',
+                              color: '#DC2626',
+                              fontSize: '13px',
+                              fontWeight: '600',
+                              cursor: 'pointer',
+                              padding: 0,
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+
+                      {order.status === 'preparing' && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleMarkReady(order)}
+                            style={{
+                              backgroundColor: 'var(--primary-color, #FF5722)',
+                              color: '#FFFFFF',
+                              border: 'none',
+                              borderRadius: '6px',
+                              padding: '8px 16px',
+                              fontSize: '13px',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Ready
                           </button>
                           <button
                             type="button"

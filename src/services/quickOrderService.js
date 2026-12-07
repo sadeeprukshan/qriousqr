@@ -29,7 +29,7 @@ export async function operatorCreateQuickOrder(orderNumber = null, operatorNote 
     } else {
       const duplicateActive = orders.some(
         (o) =>
-          (o.status === 'pending' || o.status === 'ready') &&
+          (o.status === 'pending' || o.status === 'preparing' || o.status === 'ready') &&
           String(o.order_number).toLowerCase() === finalOrderNum.toLowerCase()
       );
       if (duplicateActive) {
@@ -56,10 +56,13 @@ export async function operatorCreateQuickOrder(orderNumber = null, operatorNote 
       status: 'pending',
       push_subs_count: 0,
       created_at: now,
+      preparing_at: null,
       ready_at: null,
       delivered_at: null,
       cancelled_at: null,
       cancelled_reason: null,
+      items: null,
+      items_text: null,
     };
 
     orders.push(newOrder);
@@ -87,7 +90,7 @@ export async function operatorCreateQuickOrder(orderNumber = null, operatorNote 
 
 /**
  * operator_quick_order_set_status(p_order_id, p_status, p_reason?)
- * Transitions status: pending->ready, ready->delivered, {pending,ready}->cancelled
+ * Transitions status: pending->preparing, {pending,preparing}->ready, ready->delivered, {pending,preparing,ready}->cancelled
  */
 export async function operatorQuickOrderSetStatus(orderId, status, reason = null) {
   if (isMockMode) {
@@ -97,6 +100,7 @@ export async function operatorQuickOrderSetStatus(orderId, status, reason = null
 
     const now = new Date().toISOString();
     order.status = status;
+    if (status === 'preparing') order.preparing_at = now;
     if (status === 'ready') order.ready_at = now;
     if (status === 'delivered') order.delivered_at = now;
     if (status === 'cancelled') {
@@ -119,7 +123,7 @@ export async function operatorQuickOrderSetStatus(orderId, status, reason = null
 }
 
 /**
- * operator_quick_order_realert(p_order_id, p_level) — ring the customer again.
+ * operator_quick_order_realert(p_order_id, p_level) - ring the customer again.
  * level: 'normal' (Notify again) | 'high' (High alert, louder siren).
  * Errors: order_not_ready, too_soon (10 s cooldown), not_authorized.
  */
@@ -174,7 +178,7 @@ export async function operatorQuickOrdersList(statuses = null, branchId = null, 
 }
 
 /**
- * track_quick_order(p_qr_token) — anon-callable
+ * track_quick_order(p_qr_token) - anon-callable
  * Returns order status + company branding (name_en, name_ar, logo_url, primary_color)
  */
 export async function trackQuickOrder(qrToken) {
@@ -188,6 +192,7 @@ export async function trackQuickOrder(qrToken) {
       order_number: found.order_number,
       status: found.status,
       created_at: found.created_at,
+      preparing_at: found.preparing_at || null,
       ready_at: found.ready_at,
       delivered_at: found.delivered_at,
       cancelled_at: found.cancelled_at,

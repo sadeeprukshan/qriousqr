@@ -1,4 +1,4 @@
-// Lock-screen "music player" pager — works in a normal browser tab on iPhone
+// Lock-screen "music player" pager - works in a normal browser tab on iPhone
 // and Android, no install. While an <audio> element is playing, the phone keeps
 // this page running with the screen locked and shows a media card on the lock
 // screen. When the order is ready we swap the silence for a ringing alarm.
@@ -13,7 +13,8 @@ const RING_LIMIT_MS = 120000; // stop ringing after 2 minutes
 
 const TEXT = {
   en: {
-    pending: (n) => `Preparing · Order #${n}`,
+    pending: (n) => `Order received · #${n}`,
+    preparing: (n) => `Being prepared · Order #${n}`,
     pendingSub: 'We will ring here when it is ready',
     ready: (n) => `✅ READY · Order #${n}`,
     readySub: 'Please come to the counter',
@@ -21,7 +22,8 @@ const TEXT = {
     highSub: 'Your order is waiting at the counter',
   },
   ar: {
-    pending: (n) => `جاري التحضير · طلب #${n}`,
+    pending: (n) => `تم استلام الطلب · #${n}`,
+    preparing: (n) => `قيد التحضير · طلب #${n}`,
     pendingSub: 'سنرنّ هنا عند جهوزية طلبك',
     ready: (n) => `✅ جاهز · طلب #${n}`,
     readySub: 'يرجى التوجه إلى الكاونتر',
@@ -149,8 +151,9 @@ export class OrderAlertPlayer {
     const tx = TEXT[this.info.lang] || TEXT.en;
     const n = this.info.orderNumber;
     const isReady = this.status === 'ready';
+    const isPreparing = this.status === 'preparing';
     const isHigh = isReady && this.ringing && this.level === 'high';
-    const title = isHigh ? tx.high(n) : isReady ? tx.ready(n) : tx.pending(n);
+    const title = isHigh ? tx.high(n) : isReady ? tx.ready(n) : isPreparing ? tx.preparing(n) : tx.pending(n);
     const album = isHigh ? tx.highSub : isReady ? tx.readySub : tx.pendingSub;
     try {
       const artwork = this.info.logoUrl
