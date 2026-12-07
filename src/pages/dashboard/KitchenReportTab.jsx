@@ -726,7 +726,7 @@ export default function KitchenReportTab({ company, branches = [] }) {
                   {summary.recalls ?? 0} / {summary.undos ?? 0}
                 </span>
                 {report.events_since && (
-                  <span className="kr-kpi-sub">{t.kpiCountedSince(report.events_since)}</span>
+                  <span className="kr-kpi-sub">{t.kpiCountedSince(formatLocalDateTime(report.events_since, lang, tz))}</span>
                 )}
               </div>
 

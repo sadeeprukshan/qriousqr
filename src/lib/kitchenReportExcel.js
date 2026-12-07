@@ -112,7 +112,7 @@ export async function exportKitchenReportExcel(report, lang = 'en') {
   wsSummary.addRow([t.lateThresholdLabel, `${report.late_minutes} ${t.minutesShort}`]);
   wsSummary.addRow([t.generatedAt, formatLocalDateTime(report.generated_at, lang, tz)]);
   if (report.events_since) {
-    wsSummary.addRow([t.kpiRecallsUndos, t.kpiCountedSince(report.events_since)]);
+    wsSummary.addRow([t.kpiRecallsUndos, t.kpiCountedSince(formatLocalDateTime(report.events_since, lang, tz))]);
   }
   if (report.orders_truncated) {
     wsSummary.addRow([t.colNote, t.truncatedNote]);
