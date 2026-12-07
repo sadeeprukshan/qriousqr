@@ -77,13 +77,15 @@ export class OrderAlertPlayer {
     this._applyMetadata();
   }
 
-  /** Call on every status change. Rings on 'ready', stops on delivered/cancelled. */
+  /** Call on every status change. Rings on 'ready', silences the alarm on recall back to 'preparing'/'pending' (keeping the lock-screen player alive), and stops on delivered/cancelled. */
   setStatus(status) {
     const prev = this.status;
     this.status = status; // remember it even before start(), so the card is right when OK is tapped
     if (!this.active) return;
     if (status === 'ready' && prev !== 'ready') {
       this.ring();
+    } else if (prev === 'ready' && (status === 'preparing' || status === 'pending')) {
+      this.stopRinging();
     } else if (status === 'delivered' || status === 'cancelled') {
       this.stop();
       return;
@@ -110,12 +112,13 @@ export class OrderAlertPlayer {
     this.onRingingChange && this.onRingingChange(true);
   }
 
-  /** Silence the alarm but keep the READY card on the lock screen. */
+  /** Silence the alarm and return to the silent lock-screen loop while keeping the player active. */
   stopRinging() {
     if (!this.audio || !this.ringing) return;
     this.ringing = false;
     this.level = 'normal';
     clearTimeout(this.ringTimer);
+    try { navigator.vibrate && navigator.vibrate(0); } catch {}
     this.audio.src = SILENCE_SRC;
     this.audio.loop = true;
     this.audio.play().catch(() => {});

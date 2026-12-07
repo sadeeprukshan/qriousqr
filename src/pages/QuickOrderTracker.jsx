@@ -40,6 +40,7 @@ const T = {
     stopAlarm: '🔕 Stop alarm',
     turnOff: 'Turn off alerts',
     allSetToast: "You're all set - you can lock your phone now.",
+    recalledToast: 'The kitchen is finishing your order. We will alert you again when it is ready.',
     readyBanner: '✓ Your order is READY',
     readyBannerHigh: '🚨 Please come to the counter NOW',
     errPermissionDenied: 'Notifications are blocked for this site, but the ringing alert is on. Don’t close this page.',
@@ -78,6 +79,7 @@ const T = {
     stopAlarm: '🔕 إيقاف الرنين',
     turnOff: 'إيقاف التنبيهات',
     allSetToast: 'تم التفعيل - يمكنك قفل هاتفك الآن.',
+    recalledToast: 'المطبخ يكمل طلبك. سننبهك مرة أخرى عند جهوزيته.',
     readyBanner: '✓ طلبك جاهز للاستلام الآن',
     readyBannerHigh: '🚨 يرجى التوجه إلى الكاونتر الآن',
     errPermissionDenied: 'الإشعارات محظورة لهذا الموقع، لكن التنبيه بالرنين مفعّل. لا تغلق هذه الصفحة.',
@@ -129,6 +131,29 @@ function playReadyChime() {
   } catch {}
 }
 
+async function closeOrderReadyNotifications(orderId, qrToken) {
+  try {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const existingReg = await navigator.serviceWorker.getRegistration();
+    if (!existingReg) return;
+    const reg = (await navigator.serviceWorker.ready) || existingReg;
+    if (!reg || typeof reg.getNotifications !== 'function') return;
+    const notifications = await reg.getNotifications();
+    for (const n of notifications) {
+      const tag = String(n.tag || '');
+      const url = String(n.data?.url || '');
+      const nOrderId = String(n.data?.order_id || n.data?.orderId || '');
+      const nToken = String(n.data?.qr_token || n.data?.qrToken || '');
+      const matches =
+        (qrToken && (tag.includes(qrToken) || url.includes(qrToken) || nToken === qrToken)) ||
+        (orderId && (tag.includes(String(orderId)) || nOrderId === String(orderId)));
+      if (matches) {
+        n.close();
+      }
+    }
+  } catch {}
+}
+
 export default function QuickOrderTracker() {
   const { qrToken } = useParams();
   const { lang, toggleLang, isRTL } = useLang();
@@ -156,15 +181,30 @@ export default function QuickOrderTracker() {
   const prevStatusRef = useRef(null);
   const prevAlertSeqRef = useRef(null); // operator "Notify again" / "High alert" bumps this
   const bannerTimerRef = useRef(null);
+  const initialTitleRef = useRef(
+    typeof document !== 'undefined' && document.title && !document.title.includes('READY')
+      ? document.title
+      : 'QriousQR'
+  );
+  const langRef = useRef(lang);
   const playerRef = useRef(null);
   if (!playerRef.current) playerRef.current = new OrderAlertPlayer();
 
   const pushSupported = isPushSupported();
 
   useEffect(() => {
+    langRef.current = lang;
+  }, [lang]);
+
+  useEffect(() => {
     const player = playerRef.current;
     player.onRingingChange = setRinging;
-    return () => player.stop();
+    return () => {
+      player.stop();
+      if (typeof document !== 'undefined' && initialTitleRef.current) {
+        document.title = initialTitleRef.current;
+      }
+    };
   }, []);
 
   // Keep the lock-screen card in sync with the order status and language
@@ -228,6 +268,7 @@ export default function QuickOrderTracker() {
       playReadyChime();
       try { navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 400]); } catch {}
     }
+    setBannerHigh(false);
     setShowReadyBanner(true);
     if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
     bannerTimerRef.current = setTimeout(() => {
@@ -242,16 +283,32 @@ export default function QuickOrderTracker() {
     try {
       const data = await trackQuickOrder(qrToken);
       if (data) {
-        if (prevStatusRef.current && prevStatusRef.current !== 'ready' && data.status === 'ready') {
+        const prevStatus = prevStatusRef.current;
+        if (prevStatus && prevStatus !== 'ready' && data.status === 'ready') {
           triggerReadyAlertEffects(data.order_number);
-        } else if (!prevStatusRef.current && data.status === 'ready') {
+        } else if (!prevStatus && data.status === 'ready') {
           if (typeof document !== 'undefined') {
             document.title = `🔔 READY - Order #${data.order_number}`;
           }
+        } else if (prevStatus === 'ready' && (data.status === 'preparing' || data.status === 'pending')) {
+          // Kitchen recalled the order back to preparing/pending: reset ready UI and close push notification
+          setShowReadyBanner(false);
+          setBannerHigh(false);
+          if (bannerTimerRef.current) {
+            clearTimeout(bannerTimerRef.current);
+            bannerTimerRef.current = null;
+          }
+          if (typeof document !== 'undefined') {
+            document.title = initialTitleRef.current;
+          }
+          const currT = T[langRef.current] || T.en;
+          setToastMessage(currT.recalledToast);
+          setToastVisible(true);
+          closeOrderReadyNotifications(data.id, qrToken);
         }
         prevStatusRef.current = data.status;
 
-        // Operator pressed "Notify again" or "High alert"
+        // Operator pressed "Notify again" or "High alert" (only while Ready)
         const seq = data.alert_seq ?? 0;
         if (prevAlertSeqRef.current !== null && seq > prevAlertSeqRef.current && data.status === 'ready') {
           const level = data.alert_level === 'high' ? 'high' : 'normal';
@@ -511,6 +568,7 @@ export default function QuickOrderTracker() {
       <QSuccessToast
         message={toastMessage}
         visible={toastVisible}
+        durationMs={4500}
         onDismiss={() => setToastVisible(false)}
       />
 
