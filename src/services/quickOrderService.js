@@ -178,6 +178,19 @@ export async function operatorQuickOrdersList(statuses = null, branchId = null, 
 }
 
 /**
+ * operator_quick_order_tickets(p_order_id) - owner & staff
+ * Returns [{ id, text, created_at, device, image_base64 }]
+ */
+export async function operatorQuickOrderTickets(orderId) {
+  if (isMockMode) return [];
+  const { data, error } = await supabase.rpc('operator_quick_order_tickets', {
+    p_order_id: orderId,
+  });
+  if (error) throw new Error(error.message);
+  return Array.isArray(data) ? data : [];
+}
+
+/**
  * track_quick_order(p_qr_token) - anon-callable
  * Returns order status + company branding (name_en, name_ar, logo_url, primary_color)
  */

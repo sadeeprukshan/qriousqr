@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
   createDisplay, newPairingCode, listDisplays, revokeDisplay, setDisplayReceiptLabel, setKdsSettings,
-  createPosKey, listPosKeys, revokePosKey, POS_INTAKE_URL, COUNTER_APK_URL, COUNTER_APK_ARMV7_URL,
+  createPosKey, listPosKeys, revokePosKey, POS_INTAKE_URL,
+  COUNTER_APK_URL, COUNTER_APK_ARMV7_URL, KITCHEN_APK_URL, KITCHEN_APK_ARMV7_URL,
 } from '../../services/counterService.js';
 import { findOrderNumber } from '../../lib/receiptNumber.js';
 import QSuccessToast from '../../components/QSuccessToast.jsx';
@@ -46,12 +47,13 @@ function CopyField({ value, label }) {
   );
 }
 
-// Printer mode setup + diagnostics for one counter tablet
-function PrinterModePanel({ display, onSaved }) {
+// Printer mode setup + diagnostics for one counter or kitchen tablet
+function PrinterModePanel({ display, onSaved, isKds = false }) {
   const [label, setLabel] = useState(display.receipt_label || '');
   const [saving, setSaving] = useState(false);
   const [sample, setSample] = useState(display.last_receipt_excerpt || '');
   const detected = sample.trim() ? findOrderNumber(sample, label) : null;
+  const noun = isKds ? 'ticket' : 'receipt';
 
   const save = async () => {
     setSaving(true);
@@ -68,9 +70,19 @@ function PrinterModePanel({ display, onSaved }) {
   return (
     <div style={{ flexBasis: '100%', marginTop: '8px', paddingTop: '14px', borderTop: '1px dashed var(--border)', fontSize: '13px', lineHeight: 1.55 }}>
       <div style={{ marginBottom: '12px' }}>
-        <strong>Setup:</strong> install the <a href={COUNTER_APK_URL} download style={{ color: '#0E7C7B', fontWeight: 700 }}>QriousQR Counter app</a> on
-        the tablet, pair it, then tap its 🖨 button to see the tablet&apos;s address. In the POS, add a <strong>network ESC/POS printer</strong> with
-        that address and port <strong style={mono}>9100</strong>, as an extra printer so the paper receipt still prints.
+        {isKds ? (
+          <>
+            <strong>Setup:</strong> install the <a href={KITCHEN_APK_URL} download style={{ color: '#0E7C7B', fontWeight: 700 }}>QriousQR Kitchen app</a> on
+            the tablet, pair it with the code, then add the tablet&apos;s address and port <strong style={mono}>9100</strong> in your POS as the{' '}
+            <strong>kitchen printer</strong>.
+          </>
+        ) : (
+          <>
+            <strong>Setup:</strong> install the <a href={COUNTER_APK_URL} download style={{ color: '#0E7C7B', fontWeight: 700 }}>QriousQR Counter app</a> on
+            the tablet, pair it, then tap its 🖨 button to see the tablet&apos;s address. In the POS, add a <strong>network ESC/POS printer</strong> with
+            that address and port <strong style={mono}>9100</strong>, as an extra printer so the paper receipt still prints.
+          </>
+        )}
       </div>
 
       <div style={{ background: '#FAF8F5', borderRadius: '10px', padding: '10px 12px', marginBottom: '12px' }}>
@@ -79,18 +91,20 @@ function PrinterModePanel({ display, onSaved }) {
         )}
         {display.last_receipt_at ? (
           <div>
-            Last receipt {ago(display.last_receipt_at)}:{' '}
+            Last {noun} {ago(display.last_receipt_at)}:{' '}
             {display.last_receipt_number
               ? <strong style={{ color: '#15803D' }}>✅ found order #{display.last_receipt_number}</strong>
               : <strong style={{ color: '#B45309' }}>⚠️ no order number found. Set the label below.</strong>}
           </div>
         ) : (
-          <div style={{ color: 'var(--text-soft)' }}>No receipt received yet. Print a test receipt from the POS.</div>
+          <div style={{ color: 'var(--text-soft)' }}>
+            No {noun} received yet. Print a test {noun} from the POS.
+          </div>
         )}
       </div>
 
       <label style={{ display: 'block', fontWeight: 700, marginBottom: '4px' }}>
-        Text printed right before the order number on your receipt
+        Text printed right before the order number on your {noun}
       </label>
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
         <input
@@ -106,11 +120,11 @@ function PrinterModePanel({ display, onSaved }) {
         Optional. Without it we look for common labels (Order No, Ticket, #...) and the number printed in the largest font.
       </div>
 
-      <label style={{ display: 'block', fontWeight: 700, marginBottom: '4px' }}>Test with receipt text</label>
+      <label style={{ display: 'block', fontWeight: 700, marginBottom: '4px' }}>Test with {noun} text</label>
       <textarea
         value={sample}
         onChange={(e) => setSample(e.target.value)}
-        placeholder="Paste the text of a receipt here (the last receipt the tablet received appears here automatically)"
+        placeholder={`Paste the text of a ${noun} here (the last ${noun} the tablet received appears here automatically)`}
         style={{ ...input, ...mono, width: '100%', boxSizing: 'border-box', minHeight: '110px', resize: 'vertical', fontSize: '12px' }}
       />
       {sample.trim() && (
@@ -493,9 +507,22 @@ export default function CounterPosTab({ branches }) {
         <h3 style={{ margin: '0 0 4px', fontSize: '16px', fontWeight: 800 }}>🍳 Kitchen displays</h3>
         <p style={{ margin: '0 0 16px', fontSize: '13px', color: 'var(--text-soft)', lineHeight: 1.5 }}>
           A landscape tablet in the kitchen showing incoming orders, items, and timers. Staff tap <strong>Start</strong> when
-          cooking begins and <strong>Ready</strong> to ring the customer. Open <strong style={mono}>qriousqr.com/kds</strong> on
-          the kitchen tablet and enter the 6-digit pairing code.
+          cooking begins and <strong>Ready</strong> to ring the customer.
         </p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px', marginBottom: '16px', fontSize: '13px', lineHeight: 1.5 }}>
+          <div style={{ background: '#FAF8F5', borderRadius: '12px', padding: '12px 14px' }}>
+            <strong>Browser only</strong><br />
+            Open <strong style={mono}>{window.location.host}/kds</strong> on any tablet and enter the 6-digit pairing code.
+            Orders arrive from the POS API, Quick Orders, or a paired kitchen printer tablet.
+          </div>
+          <div style={{ background: '#FAF8F5', borderRadius: '12px', padding: '12px 14px' }}>
+            <strong>Kitchen printer mode</strong>: install the{' '}
+            <a href={KITCHEN_APK_URL} download style={{ color: '#0E7C7B', fontWeight: 700 }}>QriousQR Kitchen app for Android</a>{' '}
+            (<a href={KITCHEN_APK_ARMV7_URL} download style={{ color: '#0E7C7B' }}>older tablets</a>),
+            pair it with the code, then add the tablet&apos;s address and port <strong style={mono}>9100</strong> in your POS as the{' '}
+            <strong>kitchen printer</strong>.
+          </div>
+        </div>
 
         <form onSubmit={handleAddKdsDisplay} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '18px' }}>
           <input
@@ -550,19 +577,58 @@ export default function CounterPosTab({ branches }) {
                         Warn {ks.warn_minutes ?? 8}m / Late {ks.late_minutes ?? 15}m / Ready {ks.show_ready_minutes ?? 10}m
                       </span>
                     </div>
+                    {(d.printer_ip || d.last_receipt_at) && (
+                      <div style={{ fontSize: '12px', color: 'var(--text-soft)', marginTop: '4px', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+                        {d.printer_ip && (
+                          <span>
+                            Printer <strong style={{ ...mono, color: 'var(--text)' }}>{d.printer_ip}:9100</strong>
+                          </span>
+                        )}
+                        {d.last_receipt_at && (
+                          <span>
+                            {d.printer_ip && '· '}
+                            Last ticket {ago(d.last_receipt_at)}:{' '}
+                            {d.last_receipt_number
+                              ? <strong style={{ color: '#15803D' }}>#{d.last_receipt_number}</strong>
+                              : <strong style={{ color: '#B45309' }}>no number found</strong>}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
+                    style={{ ...ghostBtn, background: printerOpenId === d.id ? '#F3F4F6' : 'none' }}
+                    onClick={() => {
+                      setKdsSettingsOpenId(null);
+                      setPrinterOpenId(printerOpenId === d.id ? null : d.id);
+                    }}
+                  >
+                    🖨 Printer &amp; label
+                  </button>
+                  <button
+                    type="button"
                     style={{ ...ghostBtn, background: kdsSettingsOpenId === d.id ? '#F3F4F6' : 'none' }}
-                    onClick={() => setKdsSettingsOpenId(kdsSettingsOpenId === d.id ? null : d.id)}
+                    onClick={() => {
+                      setPrinterOpenId(null);
+                      setKdsSettingsOpenId(kdsSettingsOpenId === d.id ? null : d.id);
+                    }}
                   >
                     Settings
                   </button>
                   <button type="button" style={ghostBtn} onClick={() => handleNewCode(d)}>New pairing code</button>
                   <button type="button" style={{ ...ghostBtn, color: '#DC2626' }} onClick={() => handleRemoveDisplay(d)}>Remove</button>
+                  {printerOpenId === d.id && (
+                    <PrinterModePanel
+                      key={`printer-${d.id}`}
+                      display={d}
+                      isKds
+                      onSaved={(msg) => { setToast(msg); load(); }}
+                    />
+                  )}
                   {kdsSettingsOpenId === d.id && (
                     <KdsSettingsPanel
-                      key={d.id}
+                      key={`settings-${d.id}`}
                       display={d}
                       onSaved={(msg) => { setToast(msg); load(); }}
                       onClose={() => setKdsSettingsOpenId(null)}
@@ -640,7 +706,7 @@ export default function CounterPosTab({ branches }) {
           <h3 style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: 900 }}>Pair &ldquo;{pairingModal.name}&rdquo;</h3>
           {pairingModal.kind === 'kds' ? (
             <p style={{ margin: '0 0 18px', fontSize: '13px', color: 'var(--text-soft)', lineHeight: 1.5 }}>
-              Open <strong style={mono}>qriousqr.com/kds</strong> on the kitchen tablet and enter this code. It expires in 15 minutes.
+              Open the <strong>QriousQR Kitchen app</strong> or <strong style={mono}>{window.location.host}/kds</strong> on the kitchen tablet and enter this code. It expires in 15 minutes.
             </p>
           ) : (
             <p style={{ margin: '0 0 18px', fontSize: '13px', color: 'var(--text-soft)', lineHeight: 1.5 }}>

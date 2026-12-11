@@ -3,6 +3,7 @@ import { useLang } from '../context/LanguageContext.jsx';
 import {
   pairKdsDisplay,
   getKdsState,
+  getKdsTicketImage,
   kdsSetStatus,
   getKdsToken,
   clearKdsToken,
@@ -56,6 +57,11 @@ const T = {
     allBranches: 'All branches',
     langSwitch: 'عربي',
     displayMenu: 'Display menu',
+    showText: 'Text',
+    showPicture: 'Picture',
+    loadingTicketImage: 'Loading ticket picture...',
+    tapToZoom: 'Tap to zoom',
+    close: 'Close',
   },
   ar: {
     pageTitle: 'شاشة المطبخ - QriousQR',
@@ -98,6 +104,11 @@ const T = {
     allBranches: 'جميع الفروع',
     langSwitch: 'EN',
     displayMenu: 'قائمة الشاشة',
+    showText: 'النص',
+    showPicture: 'الصورة',
+    loadingTicketImage: 'جاري تحميل صورة التذكرة...',
+    tapToZoom: 'اضغط للتكبير',
+    close: 'إغلاق',
   },
 };
 
@@ -276,6 +287,11 @@ function sourceInfo(source, t) {
   }
 }
 
+function toPngDataUrl(b64) {
+  if (!b64) return null;
+  return b64.startsWith('data:') ? b64 : `data:image/png;base64,${b64}`;
+}
+
 function KdsOrderCard({
   order,
   nowMs,
@@ -285,8 +301,13 @@ function KdsOrderCard({
   busyId,
   lang,
   onAction,
+  ticketImages,
+  onEnsureTicketImage,
+  onZoomImage,
 }) {
   const t = T[lang] || T.en;
+  const [showTextMode, setShowTextMode] = useState(false);
+
   const createdMs = new Date(order.created_at).getTime();
   const elapsedMs = Math.max(0, nowMs - createdMs);
   const elapsedMins = elapsedMs / 60000;
@@ -308,7 +329,25 @@ function KdsOrderCard({
   const noteText = order.note || order.operator_note || '';
   const items = Array.isArray(order.items) && order.items.length > 0 ? order.items : null;
   const itemsText = !items && order.items_text ? String(order.items_text).trim() : '';
+  const imageTickets = useMemo(
+    () =>
+      Array.isArray(order.tickets)
+        ? order.tickets.filter((tk) => tk && tk.has_image && tk.id)
+        : [],
+    [order.tickets]
+  );
+  const hasPictures = !items && imageTickets.length > 0;
+  const hasBothPicAndText = hasPictures && Boolean(itemsText);
   const isBusy = busyId === order.id;
+
+  useEffect(() => {
+    if (!hasPictures) return;
+    imageTickets.forEach((tk) => {
+      if (ticketImages[tk.id] === undefined) {
+        onEnsureTicketImage(tk.id);
+      }
+    });
+  }, [hasPictures, imageTickets, ticketImages, onEnsureTicketImage]);
 
   return (
     <article
@@ -369,8 +408,61 @@ function KdsOrderCard({
             );
           })}
         </ul>
+      ) : hasPictures && !showTextMode ? (
+        <div className="kds-tickets-wrap">
+          {hasBothPicAndText && (
+            <div className="kds-ticket-toggle-row">
+              <button
+                type="button"
+                className="kds-ticket-toggle-btn"
+                onClick={() => setShowTextMode(true)}
+              >
+                {t.showText}
+              </button>
+            </div>
+          )}
+          {imageTickets.map((tk) => {
+            const srcUrl = ticketImages[tk.id];
+            if (!srcUrl) {
+              return (
+                <div key={tk.id} className="kds-ticket-img-loading">
+                  {t.loadingTicketImage}
+                </div>
+              );
+            }
+            return (
+              <button
+                key={tk.id}
+                type="button"
+                className="kds-ticket-img-btn"
+                onClick={() => onZoomImage({ src: srcUrl, orderNumber: order.order_number })}
+                title={t.tapToZoom}
+              >
+                <img
+                  src={srcUrl}
+                  alt={`Ticket #${order.order_number}`}
+                  className="kds-ticket-img"
+                />
+                <span className="kds-ticket-zoom-pill">{t.tapToZoom}</span>
+              </button>
+            );
+          })}
+        </div>
       ) : itemsText ? (
-        <pre className="kds-items-text">{itemsText}</pre>
+        <div className="kds-tickets-wrap">
+          {hasBothPicAndText && (
+            <div className="kds-ticket-toggle-row">
+              <button
+                type="button"
+                className="kds-ticket-toggle-btn"
+                onClick={() => setShowTextMode(false)}
+              >
+                {t.showPicture}
+              </button>
+            </div>
+          )}
+          <pre className="kds-items-text">{itemsText}</pre>
+        </div>
       ) : (
         <div className="kds-no-items">{t.noItems}</div>
       )}
@@ -453,11 +545,14 @@ export default function KdsDisplay() {
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [ticketImages, setTicketImages] = useState({});
+  const [zoomedTicket, setZoomedTicket] = useState(null);
 
   const clockOffsetRef = useRef(0);
   const seenOrderIdsRef = useRef(null);
   const toastTimerRef = useRef(null);
   const menuRef = useRef(null);
+  const fetchedTicketsRef = useRef(new Set());
 
   useWakeLock(!!token);
 
@@ -480,8 +575,33 @@ export default function KdsDisplay() {
     setToken(null);
     setState(null);
     seenOrderIdsRef.current = null;
+    fetchedTicketsRef.current.clear();
+    setTicketImages({});
     setRevokedNotice((T[lang] || T.en).errRevoked);
   }, [lang]);
+
+  const ensureTicketImage = useCallback(
+    async (ticketId) => {
+      if (!token || !ticketId || fetchedTicketsRef.current.has(ticketId)) return;
+      fetchedTicketsRef.current.add(ticketId);
+      try {
+        const b64 = await getKdsTicketImage(token, ticketId);
+        const url = toPngDataUrl(b64);
+        if (url) {
+          setTicketImages((prev) => ({ ...prev, [ticketId]: url }));
+        } else {
+          setTicketImages((prev) => ({ ...prev, [ticketId]: null }));
+        }
+      } catch (err) {
+        fetchedTicketsRef.current.delete(ticketId);
+        const m = `${err.message || ''} ${err.details || ''}`.toLowerCase();
+        if (m.includes('display_revoked') || m.includes('wrong_display_kind')) {
+          handleRevoked();
+        }
+      }
+    },
+    [token, handleRevoked]
+  );
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -895,6 +1015,9 @@ export default function KdsDisplay() {
                   busyId={busyId}
                   lang={lang}
                   onAction={handleAction}
+                  ticketImages={ticketImages}
+                  onEnsureTicketImage={ensureTicketImage}
+                  onZoomImage={setZoomedTicket}
                 />
               ))
             )}
@@ -922,6 +1045,9 @@ export default function KdsDisplay() {
                   busyId={busyId}
                   lang={lang}
                   onAction={handleAction}
+                  ticketImages={ticketImages}
+                  onEnsureTicketImage={ensureTicketImage}
+                  onZoomImage={setZoomedTicket}
                 />
               ))
             )}
@@ -949,6 +1075,9 @@ export default function KdsDisplay() {
                   busyId={busyId}
                   lang={lang}
                   onAction={handleAction}
+                  ticketImages={ticketImages}
+                  onEnsureTicketImage={ensureTicketImage}
+                  onZoomImage={setZoomedTicket}
                 />
               ))
             )}
@@ -959,6 +1088,33 @@ export default function KdsDisplay() {
       {toast && (
         <div className="kds-toast" role="alert">
           {toast}
+        </div>
+      )}
+
+      {zoomedTicket && (
+        <div
+          className="kds-zoom-overlay"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setZoomedTicket(null)}
+        >
+          <div className="kds-zoom-bar" onClick={(e) => e.stopPropagation()}>
+            <span className="kds-zoom-title">#{zoomedTicket.orderNumber}</span>
+            <button
+              type="button"
+              className="kds-ctrl-btn"
+              onClick={() => setZoomedTicket(null)}
+            >
+              {t.close}
+            </button>
+          </div>
+          <div className="kds-zoom-stage" onClick={(e) => e.stopPropagation()}>
+            <img
+              src={zoomedTicket.src}
+              alt={`Ticket #${zoomedTicket.orderNumber}`}
+              className="kds-zoom-img"
+            />
+          </div>
         </div>
       )}
     </div>

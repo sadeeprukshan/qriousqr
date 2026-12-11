@@ -6,6 +6,7 @@ import {
   operatorQuickOrderSetStatus,
   operatorQuickOrdersList,
   operatorQuickOrderRealert,
+  operatorQuickOrderTickets,
 } from '../../services/quickOrderService.js';
 import OrderStatusPill from '../../components/OrderStatusPill.jsx';
 import QSuccessToast from '../../components/QSuccessToast.jsx';
@@ -19,6 +20,8 @@ export default function QuickOrdersTab({ company, branches }) {
   const [loading, setLoading] = useState(true);
   const [activeSubTab, setActiveSubTab] = useState('pending'); // 'pending' | 'preparing' | 'ready' | 'delivered' | 'cancelled'
   const [expandedOrderIds, setExpandedOrderIds] = useState({});
+  const [ticketsByOrder, setTicketsByOrder] = useState({}); // { [orderId]: { loading, items, loaded } }
+  const [zoomTicketModal, setZoomTicketModal] = useState(null); // { src, orderNumber }
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState('');
 
@@ -283,6 +286,25 @@ export default function QuickOrdersTab({ company, branches }) {
 
   const trackerUrlFor = (qrToken) =>
     typeof window !== 'undefined' ? `${window.location.origin}/track/${qrToken}` : `/track/${qrToken}`;
+
+  const loadOrderTickets = async (orderId) => {
+    setTicketsByOrder((prev) => ({
+      ...prev,
+      [orderId]: { ...(prev[orderId] || {}), loading: true },
+    }));
+    try {
+      const list = await operatorQuickOrderTickets(orderId);
+      setTicketsByOrder((prev) => ({
+        ...prev,
+        [orderId]: { loading: false, loaded: true, items: list },
+      }));
+    } catch {
+      setTicketsByOrder((prev) => ({
+        ...prev,
+        [orderId]: { loading: false, loaded: true, items: [] },
+      }));
+    }
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', fontFamily: 'var(--font-en)' }}>
@@ -643,14 +665,26 @@ export default function QuickOrdersTab({ company, branches }) {
                   order.status === 'pending' || order.status === 'preparing' || order.status === 'ready';
                 const orderItems = Array.isArray(order.items) && order.items.length > 0 ? order.items : null;
                 const orderItemsText = !orderItems && order.items_text ? String(order.items_text).trim() : '';
+                const hasTicketsHint = Boolean(
+                  order.has_tickets ||
+                    Number(order.ticket_count || order.tickets_count || 0) > 0 ||
+                    (Array.isArray(order.tickets) && order.tickets.length > 0) ||
+                    order.source === 'printer'
+                );
                 const isExpanded = !!expandedOrderIds[order.id];
+                const ticketEntry = ticketsByOrder[order.id];
                 const compactItemsSummary = orderItems
                   ? orderItems
                       .map((it) => `${it.qty ?? it.quantity ?? 1} x ${it.name || it.name_ar || ''}`)
                       .join(', ')
                   : '';
-                const toggleExpand = () =>
-                  setExpandedOrderIds((prev) => ({ ...prev, [order.id]: !prev[order.id] }));
+                const toggleExpand = () => {
+                  const willExpand = !expandedOrderIds[order.id];
+                  setExpandedOrderIds((prev) => ({ ...prev, [order.id]: willExpand }));
+                  if (willExpand) {
+                    loadOrderTickets(order.id);
+                  }
+                };
 
                 return (
                   <div
@@ -867,6 +901,111 @@ export default function QuickOrdersTab({ company, branches }) {
                               >
                                 {orderItemsText}
                               </pre>
+                            )}
+                          </div>
+                        )}
+                        {!orderItems && !orderItemsText && hasTicketsHint && (
+                          <div style={{ marginTop: '6px' }}>
+                            <button
+                              type="button"
+                              onClick={toggleExpand}
+                              aria-expanded={isExpanded}
+                              style={{
+                                border: '1px solid var(--border)',
+                                backgroundColor: '#FAF8F5',
+                                color: 'var(--text)',
+                                borderRadius: '6px',
+                                padding: '3px 8px',
+                                fontSize: '11px',
+                                fontWeight: '700',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {isExpanded ? '▼ Kitchen tickets' : '▶ Kitchen tickets'}
+                            </button>
+                          </div>
+                        )}
+
+                        {isExpanded && (ticketEntry?.loading || (ticketEntry?.items && ticketEntry.items.length > 0)) && (
+                          <div
+                            style={{
+                              marginTop: '8px',
+                              padding: '10px 12px',
+                              backgroundColor: '#FAF8F5',
+                              borderRadius: '8px',
+                              border: '1px solid var(--border)',
+                              maxWidth: '460px',
+                            }}
+                          >
+                            <div style={{ fontSize: '11px', fontWeight: '800', color: 'var(--text-soft)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                              Kitchen tickets
+                            </div>
+                            {ticketEntry?.loading ? (
+                              <div style={{ fontSize: '12px', color: 'var(--text-soft)' }}>Loading kitchen tickets...</div>
+                            ) : (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                {ticketEntry.items.map((tk, idx) => {
+                                  const imgSrc = tk.image_base64
+                                    ? (tk.image_base64.startsWith('data:')
+                                        ? tk.image_base64
+                                        : `data:image/png;base64,${tk.image_base64}`)
+                                    : null;
+                                  return (
+                                    <div
+                                      key={tk.id || idx}
+                                      style={{
+                                        backgroundColor: '#FFFFFF',
+                                        border: '1px solid var(--border)',
+                                        borderRadius: '8px',
+                                        padding: '8px',
+                                      }}
+                                    >
+                                      <div style={{ fontSize: '11px', color: 'var(--text-soft)', marginBottom: '6px', display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                                        <strong>{tk.device || 'Kitchen printer'}</strong>
+                                        <span>{tk.created_at ? getRelativeTime(tk.created_at) : ''}</span>
+                                      </div>
+                                      {imgSrc && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setZoomTicketModal({ src: imgSrc, orderNumber: order.order_number })}
+                                          style={{
+                                            display: 'block',
+                                            width: '100%',
+                                            padding: '4px',
+                                            border: '1px solid var(--border)',
+                                            borderRadius: '6px',
+                                            backgroundColor: '#FFFFFF',
+                                            cursor: 'zoom-in',
+                                            marginBottom: tk.text ? '6px' : 0,
+                                          }}
+                                        >
+                                          <img
+                                            src={imgSrc}
+                                            alt={`Kitchen ticket #${order.order_number}`}
+                                            style={{ display: 'block', width: '100%', maxHeight: '220px', objectFit: 'contain' }}
+                                          />
+                                        </button>
+                                      )}
+                                      {tk.text && (
+                                        <pre
+                                          style={{
+                                            margin: 0,
+                                            padding: '6px 8px',
+                                            backgroundColor: '#F9FAFB',
+                                            borderRadius: '6px',
+                                            fontSize: '11px',
+                                            fontFamily: 'monospace',
+                                            whiteSpace: 'pre-wrap',
+                                            wordBreak: 'break-word',
+                                          }}
+                                        >
+                                          {tk.text}
+                                        </pre>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
                             )}
                           </div>
                         )}
@@ -1399,6 +1538,72 @@ export default function QuickOrdersTab({ company, branches }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {zoomTicketModal && (
+        <div
+          onClick={() => setZoomTicketModal(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(0,0,0,0.85)',
+            zIndex: 1300,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+            gap: '12px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '720px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              color: '#FFFFFF',
+            }}
+          >
+            <strong style={{ fontSize: '18px', fontFamily: 'monospace' }}>
+              Kitchen ticket #{zoomTicketModal.orderNumber}
+            </strong>
+            <button
+              type="button"
+              onClick={() => setZoomTicketModal(null)}
+              style={{
+                padding: '6px 14px',
+                borderRadius: '8px',
+                border: '1px solid rgba(255,255,255,0.3)',
+                backgroundColor: 'rgba(255,255,255,0.12)',
+                color: '#FFFFFF',
+                fontWeight: '700',
+                cursor: 'pointer',
+              }}
+            >
+              Close
+            </button>
+          </div>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              maxHeight: '85vh',
+              maxWidth: '94vw',
+              overflow: 'auto',
+              backgroundColor: '#FFFFFF',
+              borderRadius: '12px',
+              padding: '12px',
+            }}
+          >
+            <img
+              src={zoomTicketModal.src}
+              alt={`Kitchen ticket #${zoomTicketModal.orderNumber}`}
+              style={{ display: 'block', maxWidth: '680px', width: '100%', height: 'auto' }}
+            />
           </div>
         </div>
       )}
