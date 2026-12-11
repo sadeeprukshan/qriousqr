@@ -63,8 +63,16 @@ class _PairingViewState extends State<PairingView> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('📺', style: TextStyle(fontSize: 44)),
-                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Image.asset(
+                    'assets/images/qriousqr_logo.png',
+                    width: 72,
+                    height: 72,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                const SizedBox(height: 14),
                 const Text(
                   'Pair this counter display',
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: _ink),

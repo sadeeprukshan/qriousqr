@@ -144,18 +144,13 @@ class _KdsPairingScreenState extends State<KdsPairingScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          width: 60,
-                          height: 60,
-                          decoration: BoxDecoration(
-                            color: KdsColors.defaultAccent.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: KdsColors.defaultAccent),
-                          ),
-                          child: const Icon(
-                            Icons.kitchen_rounded,
-                            color: KdsColors.defaultAccent,
-                            size: 34,
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: Image.asset(
+                            'assets/images/qriousqr_logo.png',
+                            width: 72,
+                            height: 72,
+                            fit: BoxFit.cover,
                           ),
                         ),
                         const SizedBox(height: 14),

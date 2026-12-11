@@ -14,7 +14,7 @@ import 'kds_strings.dart';
 import 'printer/print_server.dart';
 import 'receipt/receipt_reader.dart';
 
-const _appVersion = '1.0.0 (1)';
+const _appVersion = '1.0.1 (2)';
 const _prefToken = 'kds_device_token';
 const _prefLang = 'kds_lang';
 const _pollInterval = Duration(seconds: 3);
