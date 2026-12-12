@@ -6,6 +6,9 @@ import { setDocumentMeta, resetDocumentMeta } from '../lib/setDocumentMeta.js';
 import { getTransformedUrl } from '../lib/getTransformedUrl.js';
 import { saveMenuScroll, restoreMenuScroll } from '../lib/scrollMemory.js';
 import { useLang } from '../context/LanguageContext.jsx';
+import { getOrderConfig } from '../services/qrOrderService.js';
+import { useQrCart } from '../lib/qrCart.js';
+import { QrOrderCart, AddToOrderButton } from '../components/order/QrOrderCart.jsx';
 
 const T = {
   en: { 
@@ -121,6 +124,10 @@ export default function PublicMenu({ slug: propSlug, branchSlug: propBranchSlug,
   
   const { lang, setLang } = useLang();
   const [activeCat, setActiveCat] = useState(null);
+  // QR menu ordering (ERP Phase 5G): off unless the restaurant turned it on in the ERP.
+  const [orderConfig, setOrderConfig] = useState({ enabled: false });
+  const cart = useQrCart(data?.branch?.id || null);
+  const orderingOn = Boolean(orderConfig.enabled) && !isCustomerSpace;
   const sectionRefs = useRef(new Map());
   const registerSectionRef = (key, el) => {
     if (el) sectionRefs.current.set(key, el);
@@ -229,6 +236,14 @@ export default function PublicMenu({ slug: propSlug, branchSlug: propBranchSlug,
     })();
     return () => { cancelled = true; };
   }, [slug, branchSlug, preloadedData]);
+
+  useEffect(() => {
+    const branchId = data?.branch?.id;
+    if (!branchId || isCustomerSpace) return undefined;
+    let cancelled = false;
+    getOrderConfig(branchId).then((cfg) => { if (!cancelled) setOrderConfig(cfg); });
+    return () => { cancelled = true; };
+  }, [data?.branch?.id, isCustomerSpace]);
 
   // Apply colors to root HTML element
   useEffect(() => {
@@ -640,6 +655,9 @@ export default function PublicMenu({ slug: propSlug, branchSlug: propBranchSlug,
                         decoding="async"
                       />
                     )}
+                  {orderingOn && p.is_available && (
+                    <AddToOrderButton product={p} cart={cart} lang={lang} />
+                  )}
                   {eligibleCouponCategories?.has(p.coupon_category) && (
                     <div style={{
                       position: 'absolute',
@@ -680,7 +698,18 @@ export default function PublicMenu({ slug: propSlug, branchSlug: propBranchSlug,
             ); })}
           </section>
         ))}
+        {orderingOn && <div className="qro-bottom-space" />}
       </main>
+      {orderingOn && (
+        <QrOrderCart
+          cart={cart}
+          config={orderConfig}
+          branchId={data.branch.id}
+          currency={c.currency_code || 'USD'}
+          lang={lang}
+          onUnavailable={() => showToast(lang === 'ar' ? 'تمت إزالة طبق غير متاح' : 'An unavailable dish was removed')}
+        />
+      )}
     </div>
   );
 }

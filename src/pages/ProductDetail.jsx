@@ -4,6 +4,9 @@ import { useLang } from '../context/LanguageContext.jsx';
 import { loadMenu, loadAllergens, loadTags } from '../services/dataService.js';
 import { setDocumentMeta, resetDocumentMeta } from '../lib/setDocumentMeta.js';
 import { getTransformedUrl } from '../lib/getTransformedUrl.js';
+import { getOrderConfig } from '../services/qrOrderService.js';
+import { useQrCart } from '../lib/qrCart.js';
+import { QrOrderCart, ORDER_T } from '../components/order/QrOrderCart.jsx';
 
 const T = {
   en: {
@@ -64,6 +67,18 @@ export default function ProductDetail() {
   const { lang } = useLang();
   const isRtl = lang === 'ar';
   const t = T[lang];
+
+  // QR menu ordering (ERP Phase 5G)
+  const [orderConfig, setOrderConfig] = useState({ enabled: false });
+  const [addQty, setAddQty] = useState(1);
+  const cart = useQrCart(data?.branch?.id || null);
+  useEffect(() => {
+    const branchId = data?.branch?.id;
+    if (!branchId) return undefined;
+    let cancelled = false;
+    getOrderConfig(branchId).then((cfg) => { if (!cancelled) setOrderConfig(cfg); });
+    return () => { cancelled = true; };
+  }, [data?.branch?.id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -324,7 +339,39 @@ export default function ProductDetail() {
             {formatPrice(product.price, c.currency_code || 'USD', isRtl ? 'ar-LB' : 'en-US')}
           </div>
         </div>
+
+        {orderConfig.enabled && product.is_available && (
+          <div className="qro-detail-add">
+            <div className="qro-stepper" style={{ background: '#fff' }}>
+              <button type="button" aria-label="-" onClick={() => setAddQty((q) => Math.max(1, q - 1))}>−</button>
+              <span>{addQty}</span>
+              <button type="button" aria-label="+" onClick={() => setAddQty((q) => Math.min(20, q + 1))}>+</button>
+            </div>
+            <button
+              type="button"
+              className="qro-send"
+              onClick={() => {
+                cart.add(product, addQty);
+                setAddQty(1);
+                showToast(isRtl ? 'تمت الإضافة إلى طلبك' : 'Added to your order');
+              }}
+            >
+              {(ORDER_T[lang] || ORDER_T.en).addToOrder}
+              {cart.qtyOf(product.id) > 0 ? ` (${cart.qtyOf(product.id)} ${(ORDER_T[lang] || ORDER_T.en).inOrder})` : ''}
+            </button>
+          </div>
+        )}
+        {orderConfig.enabled && <div className="qro-bottom-space" />}
       </main>
+      {orderConfig.enabled && (
+        <QrOrderCart
+          cart={cart}
+          config={orderConfig}
+          branchId={data.branch.id}
+          currency={c.currency_code || 'USD'}
+          lang={lang}
+        />
+      )}
     </div>
   );
 }

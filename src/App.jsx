@@ -42,6 +42,7 @@ const CustomerProfile = lazy(() => import('./pages/CustomerProfile.jsx'));
 const CustomerOrders = lazy(() => import('./pages/customer/CustomerOrders.jsx'));
 const CustomerRestaurantSpace = lazy(() => import('./pages/CustomerRestaurantSpace.jsx'));
 const QuickOrderTracker = lazy(() => import('./pages/QuickOrderTracker.jsx'));
+const QrOrderStatus = lazy(() => import('./pages/QrOrderStatus.jsx'));
 const QuickOrdersDisplay = lazy(() => import('./pages/QuickOrdersDisplay.jsx'));
 const CounterDisplay = lazy(() => import('./pages/CounterDisplay.jsx'));
 const KdsDisplay = lazy(() => import('./pages/KdsDisplay.jsx'));
@@ -251,6 +252,7 @@ export default function App() {
             <Route path="/menu/:slug/product/:productId" element={<ProductDetailRedirect />} />
             <Route path="/menu/:slug/:branchSlug/product/:productId" element={<ProductDetail />} />
             <Route path="/track/:qrToken" element={<QuickOrderTracker />} />
+            <Route path="/order/:token" element={<QrOrderStatus />} />
             <Route path="/display/:slug" element={<QuickOrdersDisplay />} />
             <Route path="/counter" element={<CounterDisplay />} />
             <Route path="/kds" element={<KdsDisplay />} />
