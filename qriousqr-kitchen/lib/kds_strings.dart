@@ -70,13 +70,28 @@ class KdsStrings {
   String get tapToZoom => isAr ? 'اضغط للتكبير' : 'Tap to zoom';
   String get close => isAr ? 'إغلاق' : 'Close';
 
-  // Printer status strip & toasts
-  String printerOnBanner(String ip) => isAr
-      ? 'طابعة المطبخ تعمل - أضف $ip:9100 في نقطة البيع كطابعة شبكة'
-      : 'Kitchen printer ON - add $ip:9100 in your POS as a network printer';
-  String get printerNoWifi => isAr
-      ? 'طابعة المطبخ بانتظار شبكة الواي فاي (المنفذ 9100)'
-      : 'Kitchen printer waiting for Wi-Fi (port 9100)';
+  // Printer status strip, errors & toasts
+  String printerOnBanner(String ip, int port) => isAr
+      ? 'طابعة المطبخ تعمل - أضف $ip : $port في نقطة البيع كطابعة شبكة'
+      : 'Kitchen printer ON - add $ip : $port in your POS as a network printer';
+  String printerNoWifi(int port) => isAr
+      ? 'طابعة المطبخ بانتظار شبكة الواي فاي (المنفذ $port)'
+      : 'Kitchen printer waiting for Wi-Fi (port $port)';
+  String printerPortInUseError(int port) => isAr
+      ? 'المنفذ $port مستخدم بالفعل من قِبل تطبيق آخر على هذا الجهاز اللوحي (مثلاً QriousQR Counter). أغلق ذلك التطبيق، أو اختر منفذاً آخر في إعدادات المطبخ واضبط نفس المنفذ في نقطة البيع.'
+      : 'Port $port is already used by another app on this tablet (for example QriousQR Counter). Close that app, or choose another port in Kitchen Settings and set the same port in the POS.';
+  String printerGenericError(int port) => isAr
+      ? 'تعذر تشغيل طابعة المطبخ على المنفذ $port. تحقق من الواي فاي واضغط تحديث، أو اختر منفذاً آخر.'
+      : 'Could not start the kitchen printer on port $port. Check Wi-Fi and tap Refresh, or choose another port.';
+  String get printerRetryingNote => isAr
+      ? 'تتم إعادة المحاولة تلقائياً كل 5 ثوانٍ...'
+      : 'Retrying automatically every 5 seconds...';
+  String get detailsLabel => isAr ? 'التفاصيل' : 'Details';
+  String get printerPortLabel => isAr ? 'منفذ الطابعة (9100-9109)' : 'Printer port (9100-9109)';
+  String get defaultPortTag => isAr ? '(افتراضي)' : '(default)';
+  String get refreshButton => isAr ? 'تحديث' : 'Refresh';
+  String get changePortHint => isAr ? 'تغيير المنفذ' : 'Change port';
+
   String ticketReceived(String num) => isAr ? 'تم استلام تذكرة #$num' : 'Ticket #$num received';
   String ticketDuplicate(String num) => isAr ? 'تذكرة #$num (إعادة طباعة)' : 'Ticket #$num (reprint)';
   String get ticketNoNumber => isAr

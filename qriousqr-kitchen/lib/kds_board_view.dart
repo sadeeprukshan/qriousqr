@@ -304,7 +304,9 @@ class KdsBoardView extends StatelessWidget {
   final Set<String> flashingOrderIds;
   final bool soundEnabled;
   final String? printerIp;
+  final int printerPort;
   final bool printerRunning;
+  final String? printerErrorMessage;
   final LastTicketStatus? lastTicket;
   final int queuedTicketCount;
   final Map<String, Uint8List> ticketImages;
@@ -327,7 +329,9 @@ class KdsBoardView extends StatelessWidget {
     required this.flashingOrderIds,
     required this.soundEnabled,
     required this.printerIp,
+    required this.printerPort,
     required this.printerRunning,
+    required this.printerErrorMessage,
     required this.lastTicket,
     required this.queuedTicketCount,
     required this.ticketImages,
@@ -575,9 +579,12 @@ class KdsBoardView extends StatelessWidget {
                 _PrinterStatusStrip(
                   s: s,
                   printerIp: printerIp,
+                  printerPort: printerPort,
                   printerRunning: printerRunning,
+                  printerErrorMessage: printerErrorMessage,
                   lastTicket: lastTicket,
                   queuedCount: queuedTicketCount,
+                  onTapError: onOpenSettings,
                 ),
               ],
             ),
@@ -1661,120 +1668,156 @@ class _ActionButton extends StatelessWidget {
 class _PrinterStatusStrip extends StatelessWidget {
   final KdsStrings s;
   final String? printerIp;
+  final int printerPort;
   final bool printerRunning;
+  final String? printerErrorMessage;
   final LastTicketStatus? lastTicket;
   final int queuedCount;
+  final VoidCallback onTapError;
 
   const _PrinterStatusStrip({
     required this.s,
     required this.printerIp,
+    required this.printerPort,
     required this.printerRunning,
+    required this.printerErrorMessage,
     required this.lastTicket,
     required this.queuedCount,
+    required this.onTapError,
   });
 
   @override
   Widget build(BuildContext context) {
+    final hasBindError = printerErrorMessage != null && printerErrorMessage!.isNotEmpty;
     final hasWarning = lastTicket?.noNumberWarning == true;
-    final statusText = printerRunning && printerIp != null
-        ? s.printerOnBanner(printerIp!)
-        : s.printerNoWifi;
+    final statusText = hasBindError
+        ? printerErrorMessage!
+        : (printerRunning && printerIp != null
+            ? s.printerOnBanner(printerIp!, printerPort)
+            : s.printerNoWifi(printerPort));
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-      decoration: BoxDecoration(
-        color: hasWarning ? const Color(0xFF2B210E) : KdsColors.surface,
-        border: Border(
-          top: BorderSide(
-            color: hasWarning ? KdsColors.warn : KdsColors.border,
-            width: hasWarning ? 2 : 1,
+    return InkWell(
+      onTap: hasBindError ? onTapError : null,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: hasBindError
+              ? const Color(0xFF331416)
+              : (hasWarning ? const Color(0xFF2B210E) : KdsColors.surface),
+          border: Border(
+            top: BorderSide(
+              color: hasBindError
+                  ? KdsColors.late
+                  : (hasWarning ? KdsColors.warn : KdsColors.border),
+              width: (hasBindError || hasWarning) ? 2 : 1,
+            ),
           ),
         ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 9,
-                height: 9,
-                decoration: BoxDecoration(
-                  color: printerRunning && printerIp != null ? KdsColors.ready : KdsColors.warn,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  statusText,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: KdsColors.text,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              if (queuedCount > 0) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: KdsColors.warnSoft,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: KdsColors.warn),
-                  ),
-                  child: Text(
-                    s.queuedBadge(queuedCount),
-                    style: const TextStyle(
-                      color: KdsColors.warn,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-              if (lastTicket != null) ...[
-                const SizedBox(width: 10),
-                Text(
-                  lastTicket!.orderNumber != null
-                      ? s.lastTicketLabel(
-                          lastTicket!.orderNumber!,
-                          formatClock(lastTicket!.receivedAt),
-                        )
-                      : s.lastTicketNoNumLabel(formatClock(lastTicket!.receivedAt)),
-                  style: TextStyle(
-                    color: hasWarning ? KdsColors.warn : KdsColors.textMuted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ],
-          ),
-          if (hasWarning) ...[
-            const SizedBox(height: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             Row(
               children: [
-                const Icon(Icons.warning_amber_rounded, color: KdsColors.warn, size: 16),
-                const SizedBox(width: 6),
+                Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    color: hasBindError
+                        ? KdsColors.late
+                        : (printerRunning && printerIp != null ? KdsColors.ready : KdsColors.warn),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    s.ticketNoNumber,
-                    style: const TextStyle(
-                      color: KdsColors.warn,
+                    statusText,
+                    maxLines: hasBindError ? 3 : 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: hasBindError ? const Color(0xFFFECACA) : KdsColors.text,
                       fontSize: 12.5,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
+                if (hasBindError) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: KdsColors.late,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      s.changePortHint,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+                if (queuedCount > 0) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: KdsColors.warnSoft,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: KdsColors.warn),
+                    ),
+                    child: Text(
+                      s.queuedBadge(queuedCount),
+                      style: const TextStyle(
+                        color: KdsColors.warn,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+                if (!hasBindError && lastTicket != null) ...[
+                  const SizedBox(width: 10),
+                  Text(
+                    lastTicket!.orderNumber != null
+                        ? s.lastTicketLabel(
+                            lastTicket!.orderNumber!,
+                            formatClock(lastTicket!.receivedAt),
+                          )
+                        : s.lastTicketNoNumLabel(formatClock(lastTicket!.receivedAt)),
+                    style: TextStyle(
+                      color: hasWarning ? KdsColors.warn : KdsColors.textMuted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ],
             ),
+            if (!hasBindError && hasWarning) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  const Icon(Icons.warning_amber_rounded, color: KdsColors.warn, size: 16),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      s.ticketNoNumber,
+                      style: const TextStyle(
+                        color: KdsColors.warn,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

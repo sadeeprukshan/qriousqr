@@ -1,7 +1,7 @@
 name: qriousqr_kitchen
 description: "QriousQR Kitchen - Android KDS tablet app that also acts as a network kitchen printer (port 9100)"
 publish_to: 'none'
-version: 1.0.1+2
+version: 1.0.2+3
 
 environment:
   sdk: ^3.12.1

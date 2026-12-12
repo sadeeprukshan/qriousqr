@@ -2,26 +2,79 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-/// Makes this tablet behave like a network kitchen printer ("raw" / JetDirect, port 9100),
-/// the kind every restaurant POS (like Dgtera) can print to. Each connection = one print job.
-class PrintServer {
-  PrintServer({required this.onJob, this.port = 9100});
+const int minPrinterPort = 9100;
+const int maxPrinterPort = 9109;
+const int defaultKitchenNewPort = 9101;
+const int legacyKitchenPort = 9100;
 
-  final int port;
+/// Returns true when [error] indicates the TCP port is already bound by another process.
+bool isAddressInUseError(Object error) {
+  if (error is SocketException) {
+    final code = error.osError?.errorCode;
+    // Linux / Android EADDRINUSE = 98, macOS = 48, Windows WSAEADDRINUSE = 10048
+    if (code == 98 || code == 48 || code == 10048) return true;
+    final msg = '${error.message} ${error.osError?.message ?? ''}'.toLowerCase();
+    if (msg.contains('address already in use') ||
+        msg.contains('only one usage of each socket address') ||
+        msg.contains('shared flag to bind')) {
+      return true;
+    }
+  }
+  final s = '$error'.toLowerCase();
+  return s.contains('errno = 98') || s.contains('address already in use');
+}
+
+/// Resolves the initial printer port for QriousQR Kitchen:
+/// - If a valid port (9100-9109) was saved, keep it.
+/// - If no port was saved yet, but saved state indicates an existing v1.0.1 install
+///   (already paired or already printed before), keep 9100 so existing POS setups keep working.
+/// - Otherwise (brand-new install), default to 9101 so it never clashes with Counter on 9100.
+int resolveKitchenPort({
+  required int? savedPort,
+  required bool hasExistingInstallState,
+}) {
+  if (savedPort != null && savedPort >= minPrinterPort && savedPort <= maxPrinterPort) {
+    return savedPort;
+  }
+  return hasExistingInstallState ? legacyKitchenPort : defaultKitchenNewPort;
+}
+
+/// Makes this tablet behave like a network kitchen printer ("raw" / JetDirect, default port 9101
+/// for new installs or 9100 for upgrades), the kind every restaurant POS (like Dgtera) can print to.
+/// Each connection = one print job.
+class PrintServer {
+  PrintServer({required this.onJob, this.port = defaultKitchenNewPort});
+
   final void Function(Uint8List job, String fromAddress) onJob;
+  int port;
   ServerSocket? _server;
 
   bool get running => _server != null;
 
-  Future<void> start() async {
-    if (_server != null) return;
-    _server = await ServerSocket.bind(InternetAddress.anyIPv4, port, shared: true);
+  Future<void> start({int? port}) async {
+    final targetPort = port ?? this.port;
+    if (_server != null && this.port == targetPort) return;
+    if (_server != null) {
+      await stop();
+    }
+    this.port = targetPort;
+    _server = await ServerSocket.bind(InternetAddress.anyIPv4, this.port, shared: false);
     _server!.listen(_handle, onError: (_) {});
   }
 
+  Future<void> restart(int newPort) async {
+    await stop();
+    await start(port: newPort);
+  }
+
   Future<void> stop() async {
-    await _server?.close();
+    final s = _server;
     _server = null;
+    if (s != null) {
+      try {
+        await s.close();
+      } catch (_) {}
+    }
   }
 
   void _handle(Socket socket) {

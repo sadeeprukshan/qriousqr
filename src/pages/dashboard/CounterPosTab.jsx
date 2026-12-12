@@ -47,6 +47,13 @@ function CopyField({ value, label }) {
   );
 }
 
+function formatPrinterAddress(rawIp, fallbackPort = 9100) {
+  if (!rawIp) return '';
+  const trimmed = String(rawIp).trim();
+  if (!trimmed) return '';
+  return trimmed.includes(':') ? trimmed : `${trimmed}:${fallbackPort}`;
+}
+
 // Printer mode setup + diagnostics for one counter or kitchen tablet
 function PrinterModePanel({ display, onSaved, isKds = false }) {
   const [label, setLabel] = useState(display.receipt_label || '');
@@ -73,21 +80,24 @@ function PrinterModePanel({ display, onSaved, isKds = false }) {
         {isKds ? (
           <>
             <strong>Setup:</strong> install the <a href={KITCHEN_APK_URL} download style={{ color: '#0E7C7B', fontWeight: 700 }}>QriousQR Kitchen app</a> on
-            the tablet, pair it with the code, then add the tablet&apos;s address and port <strong style={mono}>9100</strong> in your POS as the{' '}
+            the tablet, pair it with the code, then add the tablet&apos;s address and port shown in the app (default <strong style={mono}>9101</strong>) in your POS as the{' '}
             <strong>kitchen printer</strong>.
           </>
         ) : (
           <>
             <strong>Setup:</strong> install the <a href={COUNTER_APK_URL} download style={{ color: '#0E7C7B', fontWeight: 700 }}>QriousQR Counter app</a> on
-            the tablet, pair it, then tap its 🖨 button to see the tablet&apos;s address. In the POS, add a <strong>network ESC/POS printer</strong> with
-            that address and port <strong style={mono}>9100</strong>, as an extra printer so the paper receipt still prints.
+            the tablet, pair it, then tap its 🖨 button to see the tablet&apos;s address and port (default <strong style={mono}>9100</strong>). In the POS, add a <strong>network ESC/POS printer</strong> with
+            that address and port, as an extra printer so the paper receipt still prints.
           </>
         )}
       </div>
 
       <div style={{ background: '#FAF8F5', borderRadius: '10px', padding: '10px 12px', marginBottom: '12px' }}>
         {display.printer_ip && (
-          <div>Tablet printer address: <strong style={mono}>{display.printer_ip}:9100</strong></div>
+          <div>
+            Tablet printer address:{' '}
+            <strong style={mono}>{formatPrinterAddress(display.printer_ip, isKds ? 9101 : 9100)}</strong>
+          </div>
         )}
         {display.last_receipt_at ? (
           <div>
@@ -482,6 +492,24 @@ export default function CounterPosTab({ branches }) {
                         <>Not paired · code expired</>
                       )}
                     </div>
+                    {(d.printer_ip || d.last_receipt_at) && (
+                      <div style={{ fontSize: '12px', color: 'var(--text-soft)', marginTop: '4px', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+                        {d.printer_ip && (
+                          <span>
+                            Printer <strong style={{ ...mono, color: 'var(--text)' }}>{formatPrinterAddress(d.printer_ip, 9100)}</strong>
+                          </span>
+                        )}
+                        {d.last_receipt_at && (
+                          <span>
+                            {d.printer_ip && '· '}
+                            Last receipt {ago(d.last_receipt_at)}:{' '}
+                            {d.last_receipt_number
+                              ? <strong style={{ color: '#15803D' }}>#{d.last_receipt_number}</strong>
+                              : <strong style={{ color: '#B45309' }}>no number found</strong>}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -519,7 +547,7 @@ export default function CounterPosTab({ branches }) {
             <strong>Kitchen printer mode</strong>: install the{' '}
             <a href={KITCHEN_APK_URL} download style={{ color: '#0E7C7B', fontWeight: 700 }}>QriousQR Kitchen app for Android</a>{' '}
             (<a href={KITCHEN_APK_ARMV7_URL} download style={{ color: '#0E7C7B' }}>older tablets</a>),
-            pair it with the code, then add the tablet&apos;s address and port <strong style={mono}>9100</strong> in your POS as the{' '}
+            pair it with the code, then add the tablet&apos;s address and port shown in the app (default <strong style={mono}>9101</strong>) in your POS as the{' '}
             <strong>kitchen printer</strong>.
           </div>
         </div>
@@ -581,7 +609,7 @@ export default function CounterPosTab({ branches }) {
                       <div style={{ fontSize: '12px', color: 'var(--text-soft)', marginTop: '4px', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
                         {d.printer_ip && (
                           <span>
-                            Printer <strong style={{ ...mono, color: 'var(--text)' }}>{d.printer_ip}:9100</strong>
+                            Printer <strong style={{ ...mono, color: 'var(--text)' }}>{formatPrinterAddress(d.printer_ip, 9101)}</strong>
                           </span>
                         )}
                         {d.last_receipt_at && (

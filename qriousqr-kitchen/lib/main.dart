@@ -14,10 +14,13 @@ import 'kds_strings.dart';
 import 'printer/print_server.dart';
 import 'receipt/receipt_reader.dart';
 
-const _appVersion = '1.0.1 (2)';
+const _appVersion = '1.0.2 (3)';
 const _prefToken = 'kds_device_token';
 const _prefLang = 'kds_lang';
+const _prefPort = 'kds_printer_port';
+const _prefHasPrinted = 'kds_has_printed';
 const _pollInterval = Duration(seconds: 3);
+const _printerRetryInterval = Duration(seconds: 5);
 const _maxOfflineQueue = 20;
 
 void main() {
@@ -80,6 +83,17 @@ class _KitchenAppState extends State<KitchenApp> {
   }
 }
 
+class _KitchenPrinterBindError {
+  final int port;
+  final bool addressInUse;
+  final String rawError;
+  const _KitchenPrinterBindError({
+    required this.port,
+    required this.addressInUse,
+    required this.rawError,
+  });
+}
+
 class _QueuedTicket {
   final String? orderNumber;
   final String text;
@@ -130,12 +144,16 @@ class _KitchenHomeState extends State<KitchenHome> with WidgetsBindingObserver {
   final Map<String, Uint8List> _ticketImages = {};
   final Set<String> _loadingTicketImages = {};
 
-  late final PrintServer _printer = PrintServer(onJob: _onPrintJob);
+  late final PrintServer _printer = PrintServer(onJob: _onPrintJob, port: _printerPort);
   final ReceiptReader _reader = ReceiptReader();
   final AudioPlayer _audioPlayer = AudioPlayer();
+  final ValueNotifier<int> _settingsRevision = ValueNotifier<int>(0);
 
+  int _printerPort = defaultKitchenNewPort;
   String? _printerIp;
   bool _printerRunning = false;
+  bool _startingPrinter = false;
+  _KitchenPrinterBindError? _printerError;
   String? _customLabel;
   DateTime? _lastLabelFetch;
   LastTicketStatus? _lastTicket;
@@ -146,6 +164,7 @@ class _KitchenHomeState extends State<KitchenHome> with WidgetsBindingObserver {
   Timer? _pollTimer;
   Timer? _clockTimer;
   Timer? _toastTimer;
+  Timer? _printerRetryTimer;
   bool _inBackground = false;
   bool _pollingInFlight = false;
 
@@ -159,6 +178,18 @@ class _KitchenHomeState extends State<KitchenHome> with WidgetsBindingObserver {
     final settings = _state?['settings'];
     if (settings is Map && settings['sound'] == false) return false;
     return true;
+  }
+
+  void _bumpSettings() {
+    _settingsRevision.value = _settingsRevision.value + 1;
+  }
+
+  String? _friendlyPrinterError(KdsStrings s) {
+    final err = _printerError;
+    if (err == null) return null;
+    return err.addressInUse
+        ? s.printerPortInUseError(err.port)
+        : s.printerGenericError(err.port);
   }
 
   @override
@@ -175,9 +206,11 @@ class _KitchenHomeState extends State<KitchenHome> with WidgetsBindingObserver {
     _pollTimer?.cancel();
     _clockTimer?.cancel();
     _toastTimer?.cancel();
+    _cancelPrinterRetry();
     _printer.stop();
     _reader.dispose();
     _audioPlayer.dispose();
+    _settingsRevision.dispose();
     super.dispose();
   }
 
@@ -189,11 +222,20 @@ class _KitchenHomeState extends State<KitchenHome> with WidgetsBindingObserver {
       if (_token != null) {
         _startPolling();
         _refreshIp();
+        if (!_printer.running) {
+          _startPrinter();
+        }
       }
+    } else if (state == AppLifecycleState.detached) {
+      // Clean shutdown when the process is being destroyed.
+      _inBackground = true;
+      _stopPolling();
+      _cancelPrinterRetry();
+      _printer.stop();
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.detached) {
+        state == AppLifecycleState.hidden) {
+      // Keep the print server running in the background; only pause UI polling.
       _inBackground = true;
       _stopPolling();
     }
@@ -202,11 +244,24 @@ class _KitchenHomeState extends State<KitchenHome> with WidgetsBindingObserver {
   Future<void> _boot() async {
     final prefs = await SharedPreferences.getInstance();
     final savedToken = prefs.getString(_prefToken);
+    final savedPort = prefs.getInt(_prefPort);
+    final hasExistingState = savedToken != null ||
+        prefs.containsKey(_prefLang) ||
+        prefs.getBool(_prefHasPrinted) == true;
+    final resolvedPort = resolveKitchenPort(
+      savedPort: savedPort,
+      hasExistingInstallState: hasExistingState,
+    );
+    if (savedPort != resolvedPort) {
+      await prefs.setInt(_prefPort, resolvedPort);
+    }
     if (!mounted) return;
     setState(() {
+      _printerPort = resolvedPort;
       _token = savedToken;
       _booting = false;
     });
+    _bumpSettings();
     if (savedToken != null) {
       await _startPairedSession();
     }
@@ -225,9 +280,14 @@ class _KitchenHomeState extends State<KitchenHome> with WidgetsBindingObserver {
     _stopPolling();
     _clockTimer?.cancel();
     _clockTimer = null;
+    _cancelPrinterRetry();
     await _printer.stop();
     if (mounted) {
-      setState(() => _printerRunning = false);
+      setState(() {
+        _printerRunning = false;
+        _printerError = null;
+      });
+      _bumpSettings();
     }
   }
 
@@ -257,16 +317,78 @@ class _KitchenHomeState extends State<KitchenHome> with WidgetsBindingObserver {
     final ip = await localIpAddress();
     if (mounted && ip != _printerIp) {
       setState(() => _printerIp = ip);
+      _bumpSettings();
     }
   }
 
+  void _schedulePrinterRetry() {
+    if (_printerRetryTimer != null) return;
+    _printerRetryTimer = Timer.periodic(_printerRetryInterval, (_) {
+      if (!mounted || _token == null || _printer.running) {
+        _cancelPrinterRetry();
+        return;
+      }
+      _startPrinter();
+    });
+  }
+
+  void _cancelPrinterRetry() {
+    _printerRetryTimer?.cancel();
+    _printerRetryTimer = null;
+  }
+
   Future<void> _startPrinter() async {
+    if (_startingPrinter) return;
+    _startingPrinter = true;
     await _refreshIp();
     try {
-      await _printer.start();
-      if (mounted) setState(() => _printerRunning = true);
-    } catch (_) {
-      if (mounted) setState(() => _printerRunning = false);
+      await _printer.start(port: _printerPort);
+      _cancelPrinterRetry();
+      if (mounted) {
+        setState(() {
+          _printerRunning = true;
+          _printerError = null;
+        });
+        _bumpSettings();
+      }
+    } catch (e) {
+      final err = _KitchenPrinterBindError(
+        port: _printerPort,
+        addressInUse: isAddressInUseError(e),
+        rawError: '$e',
+      );
+      if (mounted) {
+        setState(() {
+          _printerRunning = false;
+          _printerError = err;
+        });
+        _bumpSettings();
+      }
+      _schedulePrinterRetry();
+    } finally {
+      _startingPrinter = false;
+    }
+  }
+
+  Future<void> _changePrinterPort(int newPort) async {
+    final clamped = resolveKitchenPort(
+      savedPort: newPort,
+      hasExistingInstallState: false,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_prefPort, clamped);
+    _cancelPrinterRetry();
+    await _printer.stop();
+    if (mounted) {
+      setState(() {
+        _printerPort = clamped;
+        _printerRunning = false;
+        _printerError = null;
+      });
+      _bumpSettings();
+    }
+    if (_token != null) {
+      await _startPrinter();
     }
   }
 
@@ -554,13 +676,17 @@ class _KitchenHomeState extends State<KitchenHome> with WidgetsBindingObserver {
     final ip = _printerIp ?? await localIpAddress();
     if (mounted && ip != _printerIp) {
       setState(() => _printerIp = ip);
+      _bumpSettings();
     }
+
+    // Remember that this tablet has received at least one print job.
+    SharedPreferences.getInstance().then((p) => p.setBool(_prefHasPrinted, true)).ignore();
 
     final ticket = _QueuedTicket(
       orderNumber: result.orderNumber,
       text: result.text,
       imageBase64: result.imageBase64,
-      printerIp: ip,
+      printerIp: ip != null ? '$ip:$_printerPort' : null,
       receivedAt: DateTime.now(),
     );
 
@@ -707,7 +833,6 @@ class _KitchenHomeState extends State<KitchenHome> with WidgetsBindingObserver {
   }
 
   void _openSettingsSheet() {
-    final s = _s;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: KdsColors.surface,
@@ -715,201 +840,341 @@ class _KitchenHomeState extends State<KitchenHome> with WidgetsBindingObserver {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          final sheetStrings = KdsStrings(widget.isAr);
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      builder: (ctx) => ValueListenableBuilder<int>(
+        valueListenable: _settingsRevision,
+        builder: (ctx, _, _) => StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final sheetStrings = KdsStrings(widget.isAr);
+            final bindErr = _printerError;
+            final friendlyErr = _friendlyPrinterError(sheetStrings);
+            return Directionality(
+              textDirection: widget.isAr ? TextDirection.rtl : TextDirection.ltr,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          sheetStrings.settingsTitle,
-                          style: const TextStyle(
-                            color: KdsColors.text,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w900,
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              sheetStrings.settingsTitle,
+                              style: const TextStyle(
+                                color: KdsColors.text,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => Navigator.of(ctx).pop(),
+                              icon: const Icon(Icons.close_rounded, color: KdsColors.textMuted),
+                            ),
+                          ],
+                        ),
+                        const Divider(color: KdsColors.border),
+                        const SizedBox(height: 6),
+
+                        // Printer bind error box (friendly message + collapsed Details expander)
+                        if (bindErr != null && friendlyErr != null) ...[
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF331416),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: KdsColors.late),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Icon(Icons.error_outline_rounded, color: KdsColors.late, size: 22),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        friendlyErr,
+                                        style: const TextStyle(
+                                          color: Color(0xFFFECACA),
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          height: 1.45,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  sheetStrings.printerRetryingNote,
+                                  style: const TextStyle(color: Color(0xFFFCA5A5), fontSize: 12),
+                                ),
+                                Theme(
+                                  data: Theme.of(ctx).copyWith(dividerColor: Colors.transparent),
+                                  child: ExpansionTile(
+                                    tilePadding: EdgeInsets.zero,
+                                    childrenPadding: const EdgeInsets.only(top: 4),
+                                    dense: true,
+                                    iconColor: const Color(0xFFFCA5A5),
+                                    collapsedIconColor: const Color(0xFFFCA5A5),
+                                    title: Text(
+                                      sheetStrings.detailsLabel,
+                                      style: const TextStyle(
+                                        color: Color(0xFFFCA5A5),
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    children: [
+                                      Directionality(
+                                        textDirection: TextDirection.ltr,
+                                        child: Container(
+                                          width: double.infinity,
+                                          padding: const EdgeInsets.all(8),
+                                          decoration: BoxDecoration(
+                                            color: KdsColors.bg,
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: SelectableText(
+                                            bindErr.rawError,
+                                            style: const TextStyle(
+                                              fontFamily: 'monospace',
+                                              fontSize: 11.5,
+                                              color: KdsColors.textMuted,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+
+                        // Language
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.translate_rounded, color: KdsColors.textMuted),
+                          title: Text(
+                            sheetStrings.languageLabel,
+                            style: const TextStyle(color: KdsColors.text, fontWeight: FontWeight.w700),
+                          ),
+                          trailing: OutlinedButton(
+                            onPressed: () {
+                              widget.onToggleLang();
+                              Navigator.of(ctx).pop();
+                            },
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: KdsColors.text,
+                              side: const BorderSide(color: KdsColors.borderStrong),
+                            ),
+                            child: Text(sheetStrings.langSwitch),
                           ),
                         ),
-                        IconButton(
-                          onPressed: () => Navigator.of(ctx).pop(),
-                          icon: const Icon(Icons.close_rounded, color: KdsColors.textMuted),
+
+                        // Sound
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          secondary: Icon(
+                            _soundEnabled ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                            color: KdsColors.textMuted,
+                          ),
+                          title: Text(
+                            sheetStrings.soundSettingLabel,
+                            style: const TextStyle(color: KdsColors.text, fontWeight: FontWeight.w700),
+                          ),
+                          value: _soundEnabled,
+                          activeThumbColor: KdsColors.defaultAccent,
+                          onChanged: (val) {
+                            setState(() => _soundOverride = val);
+                            setSheetState(() {});
+                            if (val) _playChime();
+                          },
+                        ),
+
+                        const Divider(color: KdsColors.border),
+
+                        // Tablet IP : port
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            Icons.print_rounded,
+                            color: _printerRunning ? KdsColors.ready : KdsColors.late,
+                          ),
+                          title: Text(
+                            sheetStrings.tabletIpLabel,
+                            style: const TextStyle(color: KdsColors.textMuted, fontSize: 13),
+                          ),
+                          subtitle: Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Text(
+                              _printerIp != null
+                                  ? '$_printerIp : $_printerPort'
+                                  : 'Port $_printerPort (waiting for Wi-Fi)',
+                              style: const TextStyle(
+                                color: KdsColors.text,
+                                fontFamily: 'monospace',
+                                fontSize: 17,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          trailing: IconButton(
+                            tooltip: sheetStrings.refreshButton,
+                            onPressed: () async {
+                              await _refreshIp();
+                              if (!_printer.running) {
+                                await _startPrinter();
+                              }
+                              _pollState();
+                            },
+                            icon: const Icon(Icons.refresh_rounded, color: KdsColors.textMuted),
+                          ),
+                        ),
+
+                        // Printer port selector (9100-9109)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.settings_ethernet_rounded, color: KdsColors.textMuted),
+                          title: Text(
+                            sheetStrings.printerPortLabel,
+                            style: const TextStyle(color: KdsColors.textMuted, fontSize: 13),
+                          ),
+                          trailing: DropdownButton<int>(
+                            value: _printerPort,
+                            dropdownColor: KdsColors.surface2,
+                            style: const TextStyle(
+                              color: KdsColors.text,
+                              fontFamily: 'monospace',
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                            items: [
+                              for (var p = minPrinterPort; p <= maxPrinterPort; p++)
+                                DropdownMenuItem<int>(
+                                  value: p,
+                                  child: Text(
+                                    p == defaultKitchenNewPort
+                                        ? '$p ${sheetStrings.defaultPortTag}'
+                                        : '$p',
+                                  ),
+                                ),
+                            ],
+                            onChanged: (val) async {
+                              if (val != null && val != _printerPort) {
+                                await _changePrinterPort(val);
+                              }
+                            },
+                          ),
+                        ),
+
+                        // Receipt label
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.label_outline_rounded, color: KdsColors.textMuted),
+                          title: Text(
+                            sheetStrings.customLabelTitle,
+                            style: const TextStyle(color: KdsColors.textMuted, fontSize: 13),
+                          ),
+                          subtitle: Text(
+                            _customLabel ?? sheetStrings.customLabelDefault,
+                            style: const TextStyle(
+                              color: KdsColors.text,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+
+                        // Last ticket diagnostics
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.receipt_long_rounded, color: KdsColors.textMuted),
+                          title: Text(
+                            sheetStrings.lastTicketDiagnostics,
+                            style: const TextStyle(color: KdsColors.textMuted, fontSize: 13),
+                          ),
+                          subtitle: Text(
+                            _lastTicket == null
+                                ? sheetStrings.noTicketsYet
+                                : '${_lastTicket!.orderNumber != null ? '#${_lastTicket!.orderNumber}' : 'No number'} (${formatClock(_lastTicket!.receivedAt)})${_lastTicket!.excerpt.isNotEmpty ? '\n${_lastTicket!.excerpt}' : ''}',
+                            style: const TextStyle(
+                              color: KdsColors.text,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+
+                        // App version
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.info_outline_rounded, color: KdsColors.textMuted),
+                          title: Text(
+                            sheetStrings.appVersionLabel,
+                            style: const TextStyle(color: KdsColors.textMuted, fontSize: 13),
+                          ),
+                          subtitle: const Text(
+                            'QriousQR Kitchen $_appVersion',
+                            style: TextStyle(color: KdsColors.text, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        // Unpair button
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final confirm = await showDialog<bool>(
+                              context: ctx,
+                              builder: (dCtx) => AlertDialog(
+                                backgroundColor: KdsColors.surface2,
+                                title: Text(sheetStrings.unpairConfirmTitle),
+                                content: Text(sheetStrings.unpairConfirmBody),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.of(dCtx).pop(false),
+                                    child: Text(sheetStrings.cancel),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed: () => Navigator.of(dCtx).pop(true),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: KdsColors.late,
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    child: Text(sheetStrings.confirmUnpair),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirm == true && ctx.mounted) {
+                              Navigator.of(ctx).pop();
+                              await _handleUnpair();
+                            }
+                          },
+                          icon: const Icon(Icons.link_off_rounded),
+                          label: Text(sheetStrings.unpairButton),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: KdsColors.late,
+                            side: const BorderSide(color: KdsColors.late),
+                            minimumSize: const Size(double.infinity, 48),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
                         ),
                       ],
                     ),
-                    const Divider(color: KdsColors.border),
-                    const SizedBox(height: 6),
-
-                    // Language
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.translate_rounded, color: KdsColors.textMuted),
-                      title: Text(
-                        sheetStrings.languageLabel,
-                        style: const TextStyle(color: KdsColors.text, fontWeight: FontWeight.w700),
-                      ),
-                      trailing: OutlinedButton(
-                        onPressed: () {
-                          widget.onToggleLang();
-                          Navigator.of(ctx).pop();
-                        },
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: KdsColors.text,
-                          side: const BorderSide(color: KdsColors.borderStrong),
-                        ),
-                        child: Text(sheetStrings.langSwitch),
-                      ),
-                    ),
-
-                    // Sound
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      secondary: Icon(
-                        _soundEnabled ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-                        color: KdsColors.textMuted,
-                      ),
-                      title: Text(
-                        sheetStrings.soundSettingLabel,
-                        style: const TextStyle(color: KdsColors.text, fontWeight: FontWeight.w700),
-                      ),
-                      value: _soundEnabled,
-                      activeThumbColor: KdsColors.defaultAccent,
-                      onChanged: (val) {
-                        setState(() => _soundOverride = val);
-                        setSheetState(() {});
-                        if (val) _playChime();
-                      },
-                    ),
-
-                    const Divider(color: KdsColors.border),
-
-                    // Tablet IP
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.print_rounded, color: KdsColors.ready),
-                      title: Text(
-                        sheetStrings.tabletIpLabel,
-                        style: const TextStyle(color: KdsColors.textMuted, fontSize: 13),
-                      ),
-                      subtitle: Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(
-                          _printerIp != null ? '$_printerIp:9100' : 'Port 9100 (waiting for Wi-Fi)',
-                          style: const TextStyle(
-                            color: KdsColors.text,
-                            fontFamily: 'monospace',
-                            fontSize: 17,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    // Receipt label
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.label_outline_rounded, color: KdsColors.textMuted),
-                      title: Text(
-                        sheetStrings.customLabelTitle,
-                        style: const TextStyle(color: KdsColors.textMuted, fontSize: 13),
-                      ),
-                      subtitle: Text(
-                        _customLabel ?? sheetStrings.customLabelDefault,
-                        style: const TextStyle(
-                          color: KdsColors.text,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-
-                    // Last ticket diagnostics
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.receipt_long_rounded, color: KdsColors.textMuted),
-                      title: Text(
-                        sheetStrings.lastTicketDiagnostics,
-                        style: const TextStyle(color: KdsColors.textMuted, fontSize: 13),
-                      ),
-                      subtitle: Text(
-                        _lastTicket == null
-                            ? sheetStrings.noTicketsYet
-                            : '${_lastTicket!.orderNumber != null ? '#${_lastTicket!.orderNumber}' : 'No number'} (${formatClock(_lastTicket!.receivedAt)})${_lastTicket!.excerpt.isNotEmpty ? '\n${_lastTicket!.excerpt}' : ''}',
-                        style: const TextStyle(
-                          color: KdsColors.text,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-
-                    // App version
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.info_outline_rounded, color: KdsColors.textMuted),
-                      title: Text(
-                        sheetStrings.appVersionLabel,
-                        style: const TextStyle(color: KdsColors.textMuted, fontSize: 13),
-                      ),
-                      subtitle: const Text(
-                        'QriousQR Kitchen $_appVersion',
-                        style: TextStyle(color: KdsColors.text, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    // Unpair button
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        final confirm = await showDialog<bool>(
-                          context: ctx,
-                          builder: (dCtx) => AlertDialog(
-                            backgroundColor: KdsColors.surface2,
-                            title: Text(s.unpairConfirmTitle),
-                            content: Text(s.unpairConfirmBody),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.of(dCtx).pop(false),
-                                child: Text(s.cancel),
-                              ),
-                              ElevatedButton(
-                                onPressed: () => Navigator.of(dCtx).pop(true),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: KdsColors.late,
-                                  foregroundColor: Colors.white,
-                                ),
-                                child: Text(s.confirmUnpair),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (confirm == true && ctx.mounted) {
-                          Navigator.of(ctx).pop();
-                          await _handleUnpair();
-                        }
-                      },
-                      icon: const Icon(Icons.link_off_rounded),
-                      label: Text(sheetStrings.unpairButton),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: KdsColors.late,
-                        side: const BorderSide(color: KdsColors.late),
-                        minimumSize: const Size(double.infinity, 48),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -964,7 +1229,9 @@ class _KitchenHomeState extends State<KitchenHome> with WidgetsBindingObserver {
       flashingOrderIds: _flashingOrderIds,
       soundEnabled: _soundEnabled,
       printerIp: _printerIp,
+      printerPort: _printerPort,
       printerRunning: _printerRunning,
+      printerErrorMessage: _friendlyPrinterError(_s),
       lastTicket: _lastTicket,
       queuedTicketCount: _offlineQueue.length,
       ticketImages: _ticketImages,
