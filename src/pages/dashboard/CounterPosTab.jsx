@@ -47,11 +47,11 @@ function CopyField({ value, label }) {
   );
 }
 
-function formatPrinterAddress(rawIp, fallbackPort = 9100) {
+function formatPrinterAddress(rawIp) {
   if (!rawIp) return '';
   const trimmed = String(rawIp).trim();
   if (!trimmed) return '';
-  return trimmed.includes(':') ? trimmed : `${trimmed}:${fallbackPort}`;
+  return trimmed.includes(':') ? trimmed : `${trimmed}:9100`;
 }
 
 // Printer mode setup + diagnostics for one counter or kitchen tablet
@@ -96,7 +96,7 @@ function PrinterModePanel({ display, onSaved, isKds = false }) {
         {display.printer_ip && (
           <div>
             Tablet printer address:{' '}
-            <strong style={mono}>{formatPrinterAddress(display.printer_ip, isKds ? 9101 : 9100)}</strong>
+            <strong style={mono}>{formatPrinterAddress(display.printer_ip)}</strong>
           </div>
         )}
         {display.last_receipt_at ? (
@@ -496,7 +496,7 @@ export default function CounterPosTab({ branches }) {
                       <div style={{ fontSize: '12px', color: 'var(--text-soft)', marginTop: '4px', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
                         {d.printer_ip && (
                           <span>
-                            Printer <strong style={{ ...mono, color: 'var(--text)' }}>{formatPrinterAddress(d.printer_ip, 9100)}</strong>
+                            Printer <strong style={{ ...mono, color: 'var(--text)' }}>{formatPrinterAddress(d.printer_ip)}</strong>
                           </span>
                         )}
                         {d.last_receipt_at && (
@@ -609,7 +609,7 @@ export default function CounterPosTab({ branches }) {
                       <div style={{ fontSize: '12px', color: 'var(--text-soft)', marginTop: '4px', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
                         {d.printer_ip && (
                           <span>
-                            Printer <strong style={{ ...mono, color: 'var(--text)' }}>{formatPrinterAddress(d.printer_ip, 9101)}</strong>
+                            Printer <strong style={{ ...mono, color: 'var(--text)' }}>{formatPrinterAddress(d.printer_ip)}</strong>
                           </span>
                         )}
                         {d.last_receipt_at && (
