@@ -6,7 +6,9 @@ import { pairDisplay, getDisplayState, getDeviceToken, clearDeviceToken } from '
 // then shows the newest order's QR (or the receipt-number check-in QR) plus a pickup board.
 
 const POLL_MS = 3000;
-const FEATURE_WINDOW_MS = 10 * 60 * 1000; // feature a new order for up to 10 minutes or until scanned
+const TICK_MS = 250;
+const DEFAULT_COUNTER_SECONDS = 45;
+const AMBER_COLOR = '#F59E0B';
 
 function useWakeLock(active) {
   useEffect(() => {
@@ -149,7 +151,10 @@ export default function CounterDisplay() {
   const [state, setState] = useState(null);
   const [offline, setOffline] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [selectedToken, setSelectedToken] = useState(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const readySeenRef = useRef(new Map()); // qr_token -> first time we saw it ready
+  const deadlinesRef = useRef(new Map()); // qr_token -> local epoch ms when 45s window ends
 
   useWakeLock(!!token);
 
@@ -157,14 +162,26 @@ export default function CounterDisplay() {
     if (!token) return;
     try {
       const s = await getDisplayState(token);
+      const arrivedAt = Date.now();
+      const nextDeadlines = new Map();
+      const counterList = Array.isArray(s?.counter) ? s.counter : [];
+      for (const entry of counterList) {
+        if (!entry || !entry.qr_token) continue;
+        const secs = Math.max(0, Number(entry.seconds_left ?? 0));
+        nextDeadlines.set(entry.qr_token, arrivedAt + secs * 1000);
+      }
+      deadlinesRef.current = nextDeadlines;
+      setNowMs(arrivedAt);
       setState(s);
       setOffline(false);
     } catch (err) {
       const m = `${err.message || ''} ${err.details || ''}`.toLowerCase();
       if (m.includes('display_revoked') || m.includes('wrong_display_kind')) {
         clearDeviceToken();
+        deadlinesRef.current = new Map();
         setToken(null);
         setState(null);
+        setSelectedToken(null);
       } else {
         setOffline(true); // network blip: keep showing the last screen
       }
@@ -186,6 +203,41 @@ export default function CounterDisplay() {
     return () => { document.title = prev; };
   }, []);
 
+  const rawCounter = Array.isArray(state?.counter) ? state.counter : [];
+  const counterSeconds =
+    Number(state?.counter_seconds) > 0 ? Number(state.counter_seconds) : DEFAULT_COUNTER_SECONDS;
+
+  // Tick every 250ms only while at least one server-reported counter order exists
+  const hasServerCounter = rawCounter.length > 0;
+  useEffect(() => {
+    if (!hasServerCounter) return;
+    const t = setInterval(() => setNowMs(Date.now()), TICK_MS);
+    return () => clearInterval(t);
+  }, [hasServerCounter]);
+
+  const liveEntries = rawCounter
+    .map((entry) => {
+      const deadline = deadlinesRef.current.get(entry.qr_token);
+      const remainingMs =
+        typeof deadline === 'number'
+          ? Math.max(0, deadline - nowMs)
+          : Math.max(0, Number(entry.seconds_left ?? 0) * 1000);
+      const secondsLeft = Math.ceil(remainingMs / 1000);
+      const progress = Math.max(0, Math.min(1, remainingMs / (counterSeconds * 1000)));
+      return { ...entry, remainingMs, secondsLeft, progress };
+    })
+    .filter((entry) => entry.remainingMs > 0);
+
+  const selectedStillLive = Boolean(
+    selectedToken && liveEntries.some((entry) => entry.qr_token === selectedToken)
+  );
+
+  useEffect(() => {
+    if (selectedToken && !selectedStillLive) {
+      setSelectedToken(null);
+    }
+  }, [selectedToken, selectedStillLive]);
+
   if (!token) return <PairingScreen onPaired={() => setToken(getDeviceToken())} />;
 
   if (!state) {
@@ -199,15 +251,14 @@ export default function CounterDisplay() {
   const origin = window.location.origin;
   const color = state.company?.primary_color || '#FF5722';
   const orders = state.orders || [];
-  const now = Date.now();
+  const now = nowMs;
 
-  // Featured: newest pending/preparing order nobody has scanned yet, created in the last 10 minutes
-  const featured = orders.find(
-    (o) =>
-      (o.status === 'pending' || o.status === 'preparing') &&
-      !o.viewed_at &&
-      now - new Date(o.created_at).getTime() < FEATURE_WINDOW_MS
-  );
+  const shown =
+    (selectedToken && liveEntries.find((entry) => entry.qr_token === selectedToken)) ||
+    liveEntries[0] ||
+    null;
+  const otherLive = shown ? liveEntries.filter((entry) => entry.qr_token !== shown.qr_token) : [];
+  const isLastTen = Boolean(shown && shown.secondsLeft <= 10);
 
   // Ready list: highlight numbers that just turned ready (first seen < 15 s ago)
   const ready = orders
@@ -218,7 +269,7 @@ export default function CounterDisplay() {
     });
   const preparing = orders.filter((o) => o.status === 'pending' || o.status === 'preparing');
 
-  const qrValue = featured ? `${origin}/track/${featured.qr_token}` : `${origin}/checkin/${state.checkin_code}`;
+  const qrValue = shown ? `${origin}/track/${shown.qr_token}` : `${origin}/checkin/${state.checkin_code}`;
 
   return (
     <div style={{ minHeight: '100vh', background: '#FAF8F5', display: 'flex', flexDirection: 'column', fontFamily: 'var(--font-en)', '--accent': color }}>
@@ -281,14 +332,16 @@ export default function CounterDisplay() {
       <main className="counter-body">
         {/* QR panel */}
         <section
-          key={featured ? featured.qr_token : 'checkin'}
-          style={{ flex: '1.25', background: '#FFFFFF', borderRadius: '28px', padding: '28px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', boxShadow: '0 10px 30px rgba(0,0,0,0.05)', borderTop: `8px solid ${color}`, animation: 'counterIn .4s ease-out' }}
+          key={shown ? shown.qr_token : 'checkin'}
+          data-counter-mode={shown ? 'order' : 'checkin'}
+          data-order-number={shown ? shown.order_number : undefined}
+          style={{ flex: '1.25', background: '#FFFFFF', borderRadius: '28px', padding: otherLive.length > 0 ? '20px 24px' : '28px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', boxShadow: '0 10px 30px rgba(0,0,0,0.05)', borderTop: `8px solid ${color}`, animation: 'counterIn .4s ease-out' }}
         >
-          {featured ? (
+          {shown ? (
             <>
-              <div style={{ fontSize: '18px', fontWeight: 800, color: '#6B7280', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Your order · طلبك</div>
-              <div style={{ fontSize: 'clamp(54px, 9vw, 96px)', fontWeight: 900, fontFamily: 'monospace', color: '#14110F', lineHeight: 1.05, margin: '4px 0 18px' }}>
-                #{featured.order_number}
+              <div style={{ fontSize: '18px', fontWeight: 800, color: '#6B7280', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Your order - طلبك</div>
+              <div style={{ fontSize: otherLive.length > 0 ? 'clamp(44px, 7vw, 76px)' : 'clamp(54px, 9vw, 96px)', fontWeight: 900, fontFamily: 'monospace', color: '#14110F', lineHeight: 1.05, margin: otherLive.length > 0 ? '2px 0 12px' : '4px 0 18px' }}>
+                #{shown.order_number}
               </div>
             </>
           ) : (
@@ -297,16 +350,83 @@ export default function CounterDisplay() {
             </div>
           )}
 
-          <div style={{ background: '#FFFFFF', padding: '14px', borderRadius: '20px', border: '2px solid #F3F4F6' }}>
-            <QRCodeSVG value={qrValue} size={300} level="M" style={{ width: 'min(300px, 60vw)', height: 'auto', display: 'block' }} />
+          <div style={{ background: '#FFFFFF', padding: otherLive.length > 0 ? '10px' : '14px', borderRadius: '20px', border: '2px solid #F3F4F6' }}>
+            <QRCodeSVG value={qrValue} size={300} level="M" style={{ width: otherLive.length > 0 ? 'min(220px, 50vw, 30vh)' : 'min(280px, 60vw, 36vh)', height: 'auto', display: 'block' }} />
           </div>
 
-          <p style={{ margin: '18px 0 4px', fontSize: 'clamp(17px, 2vw, 22px)', fontWeight: 800, color: '#14110F' }}>
-            {featured ? 'Scan with your phone camera to get alerted' : 'Scan, then enter the order number on your receipt'}
+          <p style={{ margin: otherLive.length > 0 ? '12px 0 2px' : '18px 0 4px', fontSize: 'clamp(16px, 1.9vw, 21px)', fontWeight: 800, color: '#14110F' }}>
+            {shown ? 'Scan with your phone camera to get alerted' : 'Scan, then enter the order number on your receipt'}
           </p>
-          <p style={{ margin: 0, fontSize: 'clamp(16px, 1.9vw, 21px)', fontWeight: 700, color: '#6B7280', fontFamily: 'var(--font-ar)' }} dir="rtl">
-            {featured ? 'امسح الرمز بكاميرا هاتفك ليصلك تنبيه عند جهوزية طلبك' : 'امسح الرمز ثم أدخل رقم الطلب المطبوع على الفاتورة'}
+          <p style={{ margin: 0, fontSize: 'clamp(15px, 1.8vw, 20px)', fontWeight: 700, color: '#6B7280', fontFamily: 'var(--font-ar)' }} dir="rtl">
+            {shown ? 'امسح الرمز بكاميرا هاتفك ليصلك تنبيه عند جهوزية طلبك' : 'امسح الرمز ثم أدخل رقم الطلب المطبوع على الفاتورة'}
           </p>
+
+          {shown && (
+            <div
+              data-testid="counter-countdown"
+              data-seconds-left={shown.secondsLeft}
+              data-countdown-amber={isLastTen ? 'true' : 'false'}
+              style={{ width: 'min(340px, 90%)', marginTop: otherLive.length > 0 ? '12px' : '18px', display: 'flex', alignItems: 'center', gap: '12px' }}
+            >
+              <div style={{ flex: 1, height: '8px', borderRadius: '999px', background: '#E5E7EB', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    width: `${(shown.progress * 100).toFixed(2)}%`,
+                    height: '100%',
+                    borderRadius: '999px',
+                    background: isLastTen ? AMBER_COLOR : color,
+                    transition: 'width 200ms linear, background-color 200ms ease',
+                  }}
+                />
+              </div>
+              <span
+                style={{
+                  minWidth: '42px',
+                  textAlign: 'right',
+                  fontFamily: 'monospace',
+                  fontSize: '16px',
+                  fontWeight: 900,
+                  color: isLastTen ? AMBER_COLOR : '#374151',
+                }}
+              >
+                {shown.secondsLeft}s
+              </span>
+            </div>
+          )}
+
+          {otherLive.length > 0 && (
+            <div style={{ marginTop: '18px', width: '100%', maxWidth: '460px' }}>
+              <div style={{ fontSize: '13px', fontWeight: 800, color: '#6B7280', marginBottom: '8px' }}>
+                Also waiting - <span style={{ fontFamily: 'var(--font-ar)' }}>بانتظار المسح</span>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px' }}>
+                {otherLive.map((item) => {
+                  const chipAmber = item.secondsLeft <= 10;
+                  return (
+                    <button
+                      key={item.qr_token}
+                      type="button"
+                      onClick={() => setSelectedToken(item.qr_token)}
+                      data-counter-chip={item.order_number}
+                      style={{
+                        border: chipAmber ? `1.5px solid ${AMBER_COLOR}` : '1.5px solid #E5E7EB',
+                        background: chipAmber ? '#FEF3C7' : '#FAF8F5',
+                        color: chipAmber ? '#B45309' : '#14110F',
+                        borderRadius: '999px',
+                        padding: '6px 14px',
+                        fontSize: '14px',
+                        fontWeight: 800,
+                        fontFamily: 'monospace',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      #{item.order_number} · {item.secondsLeft}s
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Pickup board */}

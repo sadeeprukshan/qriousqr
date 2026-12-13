@@ -17,7 +17,7 @@ import 'receipt/receipt_reader.dart';
 
 const defaultBaseUrl = 'https://qriousqr.com';
 const brandOrange = Color(0xFFFF5722);
-const _appVersion = '1.0.2 (3)';
+const _appVersion = '1.0.3 (4)';
 const _tokenKey = 'device_token';
 const _portKey = 'printer_port';
 const _langKey = 'counter_lang';

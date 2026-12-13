@@ -6,12 +6,33 @@ import {
   operatorQuickOrderSetStatus,
   operatorQuickOrdersList,
   operatorQuickOrderRealert,
+  operatorQuickOrderSendToCounter,
   operatorQuickOrderTickets,
 } from '../../services/quickOrderService.js';
+import { useLang } from '../../context/LanguageContext.jsx';
 import OrderStatusPill from '../../components/OrderStatusPill.jsx';
 import QSuccessToast from '../../components/QSuccessToast.jsx';
 
+const COUNTER_TEXT = {
+  en: {
+    sendToCounter: 'Send to counter',
+    sendingToCounter: 'Sending...',
+    sentToCounter: (num) => `Order #${num} is on the counter screen for 45 seconds`,
+    orderAlreadyCollected: 'This order is already collected',
+    sendToCounterError: 'Could not send order to counter. Try again.',
+  },
+  ar: {
+    sendToCounter: 'إرسال للشاشة',
+    sendingToCounter: 'جاري الإرسال...',
+    sentToCounter: (num) => `الطلب #${num} معروض على شاشة الكاونتر لمدة 45 ثانية`,
+    orderAlreadyCollected: 'تم استلام هذا الطلب مسبقاً',
+    sendToCounterError: 'تعذر إرسال الطلب إلى شاشة الكاونتر. حاول مرة أخرى.',
+  },
+};
+
 export default function QuickOrdersTab({ company, branches }) {
+  const { lang } = useLang();
+  const ct = COUNTER_TEXT[lang] || COUNTER_TEXT.en;
   const [autoNumber, setAutoNumber] = useState(false);
   const [manualNumber, setManualNumber] = useState('');
   const [operatorNote, setOperatorNote] = useState('');
@@ -44,6 +65,10 @@ export default function QuickOrdersTab({ company, branches }) {
   // Re-alert: id of the order currently being re-alerted (disables its buttons)
   const [realertingId, setRealertingId] = useState(null);
   const [realertError, setRealertError] = useState({}); // { [orderId]: message }
+
+  // Send to counter: id of the order currently being sent
+  const [sendingCounterId, setSendingCounterId] = useState(null);
+  const [counterError, setCounterError] = useState({}); // { [orderId]: message }
 
   useEffect(() => {
     if (branches && branches.length > 0) {
@@ -217,6 +242,26 @@ export default function QuickOrdersTab({ company, branches }) {
     }
   };
 
+  const handleSendToCounter = async (order) => {
+    setSendingCounterId(order.id);
+    setCounterError((prev) => ({ ...prev, [order.id]: '' }));
+    try {
+      await operatorQuickOrderSendToCounter(order.id);
+      setToastMessage(ct.sentToCounter(order.order_number));
+      setToastVisible(true);
+    } catch (err) {
+      const msg = (err.message || '').toLowerCase();
+      setCounterError((prev) => ({
+        ...prev,
+        [order.id]: msg.includes('order_not_active')
+          ? ct.orderAlreadyCollected
+          : ct.sendToCounterError,
+      }));
+    } finally {
+      setSendingCounterId(null);
+    }
+  };
+
   const handleConfirmDelivered = async () => {
     if (!deliverConfirmOrder) return;
     setDeliverSubmitting(true);
@@ -310,6 +355,7 @@ export default function QuickOrdersTab({ company, branches }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', fontFamily: 'var(--font-en)' }}>
       {/* Print-scoped CSS for the QR modal */}
       <style>{`
+        @keyframes quickOrderSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         @media print {
           body * {
             visibility: hidden !important;
@@ -1015,34 +1061,79 @@ export default function QuickOrdersTab({ company, branches }) {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                       <OrderStatusPill status={order.status} variant="quick" />
 
-                      {/* Show QR icon button for pending/ready rows */}
+                      {/* Show QR and Send to counter buttons for active (pending/preparing/ready) rows */}
                       {isActiveOrder && (
-                        <button
-                          type="button"
-                          onClick={() => setQrModalOrder(order)}
-                          title="Show QR Code"
-                          style={{
-                            border: '1px solid var(--border)',
-                            backgroundColor: '#FAF8F5',
-                            color: 'var(--text)',
-                            borderRadius: '6px',
-                            padding: '7px 10px',
-                            fontSize: '12px',
-                            fontWeight: '700',
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                          }}
-                        >
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                            <rect width="5" height="5" x="3" y="3" rx="1" />
-                            <rect width="5" height="5" x="16" y="3" rx="1" />
-                            <rect width="5" height="5" x="3" y="16" rx="1" />
-                            <path d="M16 16h2v2h-2zm2 2h2v2h-2zm-2 2h2v-2" />
-                          </svg>
-                          <span>QR</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setQrModalOrder(order)}
+                            title="Show QR Code"
+                            style={{
+                              border: '1px solid var(--border)',
+                              backgroundColor: '#FAF8F5',
+                              color: 'var(--text)',
+                              borderRadius: '6px',
+                              padding: '7px 10px',
+                              fontSize: '12px',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                            }}
+                          >
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                              <rect width="5" height="5" x="3" y="3" rx="1" />
+                              <rect width="5" height="5" x="16" y="3" rx="1" />
+                              <rect width="5" height="5" x="3" y="16" rx="1" />
+                              <path d="M16 16h2v2h-2zm2 2h2v2h-2zm-2 2h2v-2" />
+                            </svg>
+                            <span>QR</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleSendToCounter(order)}
+                            disabled={sendingCounterId === order.id}
+                            title={ct.sendToCounter}
+                            data-send-to-counter={order.order_number}
+                            style={{
+                              border: '1px solid var(--border)',
+                              backgroundColor: '#FFFFFF',
+                              color: 'var(--text)',
+                              borderRadius: '6px',
+                              padding: '7px 12px',
+                              fontSize: '13px',
+                              fontWeight: '700',
+                              cursor: sendingCounterId === order.id ? 'wait' : 'pointer',
+                              opacity: sendingCounterId === order.id ? 0.65 : 1,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                            }}
+                          >
+                            {sendingCounterId === order.id ? (
+                              <svg
+                                width="14"
+                                height="14"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2.4"
+                                style={{ animation: 'quickOrderSpin 0.8s linear infinite' }}
+                              >
+                                <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+                              </svg>
+                            ) : (
+                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                <rect width="20" height="14" x="2" y="3" rx="2" />
+                                <line x1="8" x2="16" y1="21" y2="21" />
+                                <line x1="12" x2="12" y1="17" y2="21" />
+                              </svg>
+                            )}
+                            <span>{sendingCounterId === order.id ? ct.sendingToCounter : ct.sendToCounter}</span>
+                          </button>
+                        </>
                       )}
 
                       {order.status === 'pending' && (
@@ -1210,6 +1301,11 @@ export default function QuickOrdersTab({ company, branches }) {
                     {realertError[order.id] && (
                       <div style={{ flexBasis: '100%', fontSize: '12px', color: '#DC2626', fontWeight: '600' }}>
                         ⚠️ {realertError[order.id]}
+                      </div>
+                    )}
+                    {counterError[order.id] && (
+                      <div style={{ flexBasis: '100%', fontSize: '12px', color: '#DC2626', fontWeight: '600' }}>
+                        ⚠️ {counterError[order.id]}
                       </div>
                     )}
                   </div>

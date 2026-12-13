@@ -149,6 +149,31 @@ export async function operatorQuickOrderRealert(orderId, level = 'normal') {
 }
 
 /**
+ * operator_quick_order_send_to_counter(p_order_id) - show this order's QR on the counter screen for 45 seconds.
+ * Errors: order_not_found, not_authorized, order_not_active.
+ */
+export async function operatorQuickOrderSendToCounter(orderId) {
+  if (isMockMode) {
+    const orders = getMockQuickOrders();
+    const order = orders.find((o) => o.id === orderId);
+    if (!order) throw new Error('order_not_found');
+    if (order.status !== 'pending' && order.status !== 'preparing' && order.status !== 'ready') {
+      throw new Error('order_not_active');
+    }
+    const now = new Date().toISOString();
+    order.counter_shown_at = now;
+    saveMockQuickOrders(orders);
+    return now;
+  }
+
+  const { data, error } = await supabase.rpc('operator_quick_order_send_to_counter', {
+    p_order_id: orderId,
+  });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+/**
  * operator_quick_orders_list(p_statuses?, p_branch_id?, p_limit?)
  */
 export async function operatorQuickOrdersList(statuses = null, branchId = null, limit = null) {

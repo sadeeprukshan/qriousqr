@@ -1,17 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 // Native counter screen (same behaviour as the website's /counter page):
-// big QR for the newest unscanned order, else the receipt-number check-in QR,
-// plus a Ready / Preparing pickup board.
+// live order QR(s) from state['counter'] with a 45-second countdown,
+// else the receipt-number check-in QR, plus a Ready / Preparing pickup board.
 
 const _bg = Color(0xFFFAF8F5);
 const _ink = Color(0xFF14110F);
 const _muted = Color(0xFF6B7280);
 const _teal = Color(0xFF0E7C7B);
 const _amber = Color(0xFFB45309);
-const _featureWindow = Duration(minutes: 10);
+const _countdownAmber = Color(0xFFF59E0B);
+const _defaultCounterSeconds = 45;
+const _tickEvery = Duration(milliseconds: 250);
 
 Color _hex(String? h, Color fallback) {
   if (h == null || !RegExp(r'^#?[0-9a-fA-F]{6}$').hasMatch(h)) return fallback;
@@ -143,7 +147,25 @@ class _PairingViewState extends State<PairingView> {
   }
 }
 
-class CounterView extends StatelessWidget {
+class _LiveCounterEntry {
+  final String qrToken;
+  final String orderNumber;
+  final String status;
+  final int remainingMs;
+  final int secondsLeft;
+  final double progress;
+
+  const _LiveCounterEntry({
+    required this.qrToken,
+    required this.orderNumber,
+    required this.status,
+    required this.remainingMs,
+    required this.secondsLeft,
+    required this.progress,
+  });
+}
+
+class CounterView extends StatefulWidget {
   const CounterView({
     super.key,
     required this.state,
@@ -160,28 +182,134 @@ class CounterView extends StatelessWidget {
   final VoidCallback onMenu;
 
   @override
+  State<CounterView> createState() => _CounterViewState();
+}
+
+class _CounterViewState extends State<CounterView> {
+  final Map<String, DateTime> _deadlines = {};
+  String? _selectedToken;
+  Timer? _tickTimer;
+
+  int get _counterSeconds {
+    final raw = widget.state['counter_seconds'];
+    final n = raw is num ? raw.toInt() : int.tryParse('$raw');
+    return (n != null && n > 0) ? n : _defaultCounterSeconds;
+  }
+
+  List<Map<String, dynamic>> get _rawCounter {
+    final raw = widget.state['counter'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .where((e) => (e['qr_token'] ?? '').toString().isNotEmpty)
+        .toList();
+  }
+
+  void _syncDeadlinesFromState() {
+    final arrivedAt = DateTime.now();
+    _deadlines.clear();
+    for (final entry in _rawCounter) {
+      final token = '${entry['qr_token']}';
+      final rawSecs = entry['seconds_left'];
+      final secs = rawSecs is num ? rawSecs.toDouble() : (double.tryParse('$rawSecs') ?? 0);
+      final clampedMs = (secs > 0 ? secs * 1000 : 0).round();
+      _deadlines[token] = arrivedAt.add(Duration(milliseconds: clampedMs));
+    }
+    _syncTicker();
+  }
+
+  void _syncTicker() {
+    final hasAny = _rawCounter.isNotEmpty;
+    if (hasAny && _tickTimer == null) {
+      _tickTimer = Timer.periodic(_tickEvery, (_) {
+        if (!mounted) return;
+        setState(() {
+          if (_selectedToken != null) {
+            final dl = _deadlines[_selectedToken!];
+            if (dl == null || !dl.isAfter(DateTime.now())) {
+              _selectedToken = null;
+            }
+          }
+        });
+      });
+    } else if (!hasAny && _tickTimer != null) {
+      _tickTimer?.cancel();
+      _tickTimer = null;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncDeadlinesFromState();
+  }
+
+  @override
+  void didUpdateWidget(covariant CounterView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.state, widget.state)) {
+      _syncDeadlinesFromState();
+    }
+  }
+
+  @override
+  void dispose() {
+    _tickTimer?.cancel();
+    _tickTimer = null;
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = widget.state;
     final company = Map<String, dynamic>.from(state['company'] as Map? ?? {});
     final accent = _hex(company['primary_color'] as String?, const Color(0xFFFF5722));
     final orders = (state['orders'] as List? ?? []).map((o) => Map<String, dynamic>.from(o as Map)).toList();
     final now = DateTime.now();
+    final windowMs = _counterSeconds * 1000;
 
-    Map<String, dynamic>? featured;
-    for (final o in orders) {
-      final created = DateTime.tryParse('${o['created_at']}');
-      if (o['status'] == 'pending' &&
-          o['viewed_at'] == null &&
-          created != null &&
-          now.difference(created) < _featureWindow) {
-        featured = o;
-        break;
-      }
+    final liveEntries = <_LiveCounterEntry>[];
+    for (final entry in _rawCounter) {
+      final token = '${entry['qr_token']}';
+      final deadline = _deadlines[token];
+      final remainingMs = deadline != null ? deadline.difference(now).inMilliseconds : 0;
+      if (remainingMs <= 0) continue;
+      final secondsLeft = (remainingMs / 1000).ceil().clamp(0, _counterSeconds);
+      final progress = (remainingMs / windowMs).clamp(0.0, 1.0);
+      liveEntries.add(
+        _LiveCounterEntry(
+          qrToken: token,
+          orderNumber: '${entry['order_number'] ?? ''}',
+          status: '${entry['status'] ?? ''}',
+          remainingMs: remainingMs,
+          secondsLeft: secondsLeft,
+          progress: progress,
+        ),
+      );
     }
+
+    _LiveCounterEntry? shown;
+    if (liveEntries.isNotEmpty) {
+      if (_selectedToken != null) {
+        for (final entry in liveEntries) {
+          if (entry.qrToken == _selectedToken) {
+            shown = entry;
+            break;
+          }
+        }
+      }
+      shown ??= liveEntries.first;
+    }
+    final otherLive = shown == null
+        ? const <_LiveCounterEntry>[]
+        : liveEntries.where((e) => e.qrToken != shown!.qrToken).toList();
+
     final ready = orders.where((o) => o['status'] == 'ready').toList();
-    final preparing = orders.where((o) => o['status'] == 'pending').toList();
-    final qrData = featured != null
-        ? '$baseUrl/track/${featured['qr_token']}'
-        : '$baseUrl/checkin/${state['checkin_code']}';
+    final preparing = orders.where((o) => o['status'] == 'pending' || o['status'] == 'preparing').toList();
+    final qrData = shown != null
+        ? '${widget.baseUrl}/track/${shown.qrToken}'
+        : '${widget.baseUrl}/checkin/${state['checkin_code']}';
 
     return Container(
       color: _bg,
@@ -221,13 +349,13 @@ class CounterView extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (offline)
+                if (widget.offline)
                   const Text(
                     '● Reconnecting…',
                     style: TextStyle(color: _amber, fontWeight: FontWeight.w700),
                   ),
                 IconButton(
-                  onPressed: onMenu,
+                  onPressed: widget.onMenu,
                   icon: const Icon(Icons.settings, color: Color(0xFF9CA3AF)),
                 ),
               ],
@@ -237,8 +365,14 @@ class CounterView extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, c) {
                 final wide = c.maxWidth > 860;
-                final qrPanel = _QrPanel(featured: featured, qrData: qrData, accent: accent);
-                final board = _Board(ready: ready, preparing: preparing, freshReady: freshReady);
+                final qrPanel = _QrPanel(
+                  shown: shown,
+                  otherLive: otherLive,
+                  qrData: qrData,
+                  accent: accent,
+                  onSelectToken: (token) => setState(() => _selectedToken = token),
+                );
+                final board = _Board(ready: ready, preparing: preparing, freshReady: widget.freshReady);
                 return Padding(
                   padding: const EdgeInsets.all(20),
                   child: wide
@@ -272,13 +406,25 @@ class CounterView extends StatelessWidget {
 }
 
 class _QrPanel extends StatelessWidget {
-  const _QrPanel({required this.featured, required this.qrData, required this.accent});
-  final Map<String, dynamic>? featured;
+  const _QrPanel({
+    required this.shown,
+    required this.otherLive,
+    required this.qrData,
+    required this.accent,
+    required this.onSelectToken,
+  });
+
+  final _LiveCounterEntry? shown;
+  final List<_LiveCounterEntry> otherLive;
   final String qrData;
   final Color accent;
+  final ValueChanged<String> onSelectToken;
 
   @override
   Widget build(BuildContext context) {
+    final isLastTen = shown != null && shown!.secondsLeft <= 10;
+    final barColor = isLastTen ? _countdownAmber : accent;
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -288,59 +434,148 @@ class _QrPanel extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       child: LayoutBuilder(
         builder: (context, c) {
-          final qrSize = (c.maxHeight * 0.55).clamp(140.0, 320.0);
+          final qrSize = (c.maxHeight * (otherLive.isNotEmpty ? 0.44 : 0.50)).clamp(130.0, 300.0);
           // Scale the whole block down on small screens instead of overflowing the card
           return FittedBox(
             fit: BoxFit.scaleDown,
             child: SizedBox(
               width: c.maxWidth,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (featured != null) ...[
-                    const Text(
-                      'YOUR ORDER · طلبك',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _muted, letterSpacing: 1.2),
-                    ),
-                    FittedBox(
-                      child: Text(
-                        '#${featured!['order_number']}',
-                        style: const TextStyle(
-                          fontSize: 84,
-                          fontWeight: FontWeight.w900,
-                          color: _ink,
-                          fontFamily: 'monospace',
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.04),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                ),
+                child: Column(
+                  key: ValueKey(shown?.qrToken ?? 'checkin'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (shown != null) ...[
+                      const Text(
+                        'YOUR ORDER - طلبك',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: _muted, letterSpacing: 1.2),
+                      ),
+                      FittedBox(
+                        child: Text(
+                          '#${shown!.orderNumber}',
+                          style: const TextStyle(
+                            fontSize: 80,
+                            fontWeight: FontWeight.w900,
+                            color: _ink,
+                            fontFamily: 'monospace',
+                          ),
                         ),
                       ),
-                    ),
-                  ] else
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 12),
-                      child: Text(
-                        'Get alerted when your order is ready',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: _ink),
+                    ] else
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 12),
+                        child: Text(
+                          'Get alerted when your order is ready',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: _ink),
+                        ),
                       ),
+                    QrImageView(data: qrData, size: qrSize, backgroundColor: Colors.white),
+                    const SizedBox(height: 14),
+                    Text(
+                      shown != null
+                          ? 'Scan with your phone camera to get alerted'
+                          : 'Scan, then enter the order number on your receipt',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: _ink),
                     ),
-                  QrImageView(data: qrData, size: qrSize, backgroundColor: Colors.white),
-                  const SizedBox(height: 14),
-                  Text(
-                    featured != null
-                        ? 'Scan with your phone camera to get alerted'
-                        : 'Scan, then enter the order number on your receipt',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: _ink),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    featured != null
-                        ? 'امسح الرمز بكاميرا هاتفك ليصلك تنبيه عند جهوزية طلبك'
-                        : 'امسح الرمز ثم أدخل رقم الطلب المطبوع على الفاتورة',
-                    textAlign: TextAlign.center,
-                    textDirection: TextDirection.rtl,
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: _muted),
-                  ),
-                ],
+                    const SizedBox(height: 4),
+                    Text(
+                      shown != null
+                          ? 'امسح الرمز بكاميرا هاتفك ليصلك تنبيه عند جهوزية طلبك'
+                          : 'امسح الرمز ثم أدخل رقم الطلب المطبوع على الفاتورة',
+                      textAlign: TextAlign.center,
+                      textDirection: TextDirection.rtl,
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: _muted),
+                    ),
+                    if (shown != null) ...[
+                      const SizedBox(height: 16),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 340),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: LinearProgressIndicator(
+                                  value: shown!.progress,
+                                  minHeight: 8,
+                                  backgroundColor: const Color(0xFFE5E7EB),
+                                  valueColor: AlwaysStoppedAnimation<Color>(barColor),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            SizedBox(
+                              width: 44,
+                              child: Text(
+                                '${shown!.secondsLeft}s',
+                                textAlign: TextAlign.right,
+                                style: TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w900,
+                                  color: isLastTen ? _countdownAmber : const Color(0xFF374151),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (otherLive.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Also waiting - بانتظار المسح',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: _muted),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final item in otherLive)
+                            OutlinedButton(
+                              onPressed: () => onSelectToken(item.qrToken),
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: item.secondsLeft <= 10 ? const Color(0xFFFEF3C7) : _bg,
+                                foregroundColor: item.secondsLeft <= 10 ? _amber : _ink,
+                                side: BorderSide(
+                                  color: item.secondsLeft <= 10 ? _countdownAmber : const Color(0xFFE5E7EB),
+                                  width: 1.5,
+                                ),
+                                shape: const StadiumBorder(),
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: Text(
+                                '#${item.orderNumber} · ${item.secondsLeft}s',
+                                style: const TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           );
@@ -380,7 +615,7 @@ class _Board extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           if (orders.isEmpty)
-            const Text('—', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 15))
+            const Text('-', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 15))
           else
             Wrap(
               spacing: 10,
