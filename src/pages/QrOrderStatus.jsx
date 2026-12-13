@@ -22,6 +22,7 @@ const T = {
     expired: { icon: '⌛', title: 'Order expired', desc: 'The restaurant did not confirm this order in time. Please order again or ask the staff.' },
     reason: 'Reason',
     track: 'Track your order',
+    paidNoTrack: 'Thank you! Your order is being prepared. Listen for your number.',
     yourNumber: 'Your order number',
     cancel: 'Cancel order',
     cancelConfirm: 'Cancel this order?',
@@ -47,6 +48,7 @@ const T = {
     expired: { icon: '⌛', title: 'انتهت صلاحية الطلب', desc: 'لم يؤكد المطعم الطلب في الوقت المناسب. اطلب مرة أخرى أو اسأل الموظفين.' },
     reason: 'السبب',
     track: 'تتبع طلبك',
+    paidNoTrack: 'شكراً لك! طلبك قيد التحضير. انتبه لرقم طلبك.',
     yourNumber: 'رقم طلبك',
     cancel: 'إلغاء الطلب',
     cancelConfirm: 'هل تريد إلغاء هذا الطلب؟',
@@ -161,7 +163,7 @@ export default function QrOrderStatus() {
           <div className="qro-status-ref">{t.order} {order.ref}</div>
           <div className={`qro-status-icon ${OPEN.includes(order.status) ? 'qro-pulse' : ''}`}>{s.icon}</div>
           <div className="qro-status-title">{s.title}</div>
-          <p className="qro-status-desc">{s.desc}</p>
+          <p className="qro-status-desc">{order.status === 'completed' && !order.tracking_token ? t.paidNoTrack : s.desc}</p>
           {order.status === 'rejected' && order.reject_reason && (
             <p className="qro-status-desc"><strong>{t.reason}:</strong> {order.reject_reason}</p>
           )}
