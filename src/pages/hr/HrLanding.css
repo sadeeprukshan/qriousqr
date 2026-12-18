@@ -1305,8 +1305,167 @@
   color: #FF5722;
 }
 
+/* Phase 10B: HR Contact page & landing additions */
+.hr-hero-sublink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #5C544E;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.hr-hero-sublink:hover {
+  color: #FF5722;
+}
+
+.hr-pricing-quote-line {
+  margin-top: 16px;
+  font-size: 13px;
+  color: #5C544E;
+}
+
+.hr-pricing-quote-line a {
+  color: #FF5722;
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+.hr-faq-link {
+  display: inline-block;
+  margin-top: 8px;
+  font-weight: 700;
+  color: #FF5722;
+  text-decoration: underline;
+}
+
+.hr-signup-demo-note {
+  margin-top: 18px;
+  font-size: 13px;
+  color: #5C544E;
+}
+
+.hr-signup-demo-note a {
+  color: #FF5722;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.hr-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: #F4EFEA;
+  padding: 5px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+}
+
+.hr-segmented-btn {
+  height: 40px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 700;
+  color: #5C544E;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.hr-segmented-btn.active {
+  background: #FFFFFF;
+  color: #181411;
+  box-shadow: 0 2px 8px rgba(24, 20, 17, 0.08);
+}
+
+.hr-field-hint {
+  font-size: 12px;
+  color: #7A716A;
+}
+
+.hr-textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #DDD5CD;
+  background: #FFFFFF;
+  color: #181411;
+  font-size: 14px;
+  font-family: inherit;
+  line-height: 1.5;
+  outline: none;
+  resize: vertical;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.hr-textarea:focus {
+  border-color: #FF5722;
+  box-shadow: 0 0 0 3px rgba(255, 87, 34, 0.14);
+}
+
+.hr-textarea.invalid {
+  border-color: #DC2626;
+}
+
+.hr-time-chips {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.hr-time-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 8px;
+  border-radius: 10px;
+  border: 1px solid #DDD5CD;
+  background: #FFFFFF;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.hr-time-chip-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #181411;
+}
+
+.hr-time-chip-range {
+  font-size: 11px;
+  font-weight: 600;
+  color: #6B625B;
+}
+
+.hr-time-chip.active {
+  background: #FFF3EE;
+  border-color: #FF5722;
+}
+
+.hr-time-chip.active .hr-time-chip-label,
+.hr-time-chip.active .hr-time-chip-range {
+  color: #C83E12;
+}
+
+.hr-success-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
 /* Responsive breakpoints */
 @media (min-width: 640px) {
+  .hr-time-chips {
+    grid-template-columns: repeat(3, 1fr);
+  }
   .hr-features-grid {
     grid-template-columns: repeat(2, 1fr);
   }

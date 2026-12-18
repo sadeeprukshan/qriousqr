@@ -184,6 +184,9 @@ export default function HrLandingPage() {
             >
               {t.nav.langSwitch}
             </button>
+            <Link to="/hr/contact?type=demo" className="hr-nav-signin" data-hr-nav-demo="1">
+              {t.nav.bookDemo}
+            </Link>
             <a
               href="https://erp.qriousqr.com/sign-in"
               className="hr-nav-signin"
@@ -230,6 +233,14 @@ export default function HrLandingPage() {
             <a href="#faq" className="hr-mobile-link" onClick={(e) => handleAnchorClick(e, 'faq')}>
               {t.nav.faq}
             </a>
+            <Link
+              to="/hr/contact?type=demo"
+              className="hr-mobile-link"
+              data-hr-mobile-demo="1"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              {t.nav.bookDemo}
+            </Link>
             <div className="hr-mobile-actions">
               <a href="https://erp.qriousqr.com/sign-in" className="hr-btn-secondary">
                 {t.nav.signIn}
@@ -253,9 +264,14 @@ export default function HrLandingPage() {
               <Link to="/hr/start" className="hr-btn-primary hr-btn-lg">
                 {t.hero.primaryCta}
               </Link>
+              <Link to="/hr/contact?type=demo" className="hr-btn-secondary hr-btn-lg" data-hr-hero-demo="1">
+                {t.hero.bookDemoCta}
+              </Link>
+            </div>
+            <div>
               <a
                 href="#how-it-works"
-                className="hr-btn-secondary hr-btn-lg"
+                className="hr-hero-sublink"
                 onClick={(e) => handleAnchorClick(e, 'how-it-works')}
               >
                 {t.hero.secondaryCta}
@@ -467,6 +483,12 @@ export default function HrLandingPage() {
             <Link to="/hr/start" className="hr-btn-primary hr-btn-lg" style={{ width: '100%' }}>
               {pricing.cta}
             </Link>
+            <p className="hr-pricing-quote-line">
+              {t.pricing.moreThan50Prefix}
+              <Link to="/hr/contact?type=quote" data-hr-pricing-quote="1">
+                {t.pricing.moreThan50Link}
+              </Link>
+            </p>
           </div>
 
           <p className="hr-pricing-erp-note">
@@ -502,7 +524,16 @@ export default function HrLandingPage() {
                       <polyline points="6 9 12 15 18 9" />
                     </svg>
                   </button>
-                  {isOpen && <div className="hr-faq-body">{item.a}</div>}
+                  {isOpen && (
+                    <div className="hr-faq-body">
+                      <p>{item.a}</p>
+                      {item.linkTo && (
+                        <Link to={item.linkTo} className="hr-faq-link" data-hr-faq-demo="1">
+                          {item.linkLabel}
+                        </Link>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -519,7 +550,7 @@ export default function HrLandingPage() {
             <Link to="/hr/start" className="hr-btn-white">
               {t.finalCta.primary}
             </Link>
-            <Link to="/contact" className="hr-btn-outline-white">
+            <Link to="/hr/contact?type=demo" className="hr-btn-outline-white" data-hr-final-demo="1">
               {t.finalCta.secondary}
             </Link>
           </div>
@@ -544,7 +575,8 @@ export default function HrLandingPage() {
           <div className="hr-footer-links">
             <Link to="/legal/terms">{t.footer.terms}</Link>
             <Link to="/legal/privacy">{t.footer.privacy}</Link>
-            <Link to="/contact">{t.footer.contact}</Link>
+            <Link to="/hr/contact?type=quote" data-hr-footer-contact="1">{t.footer.contact}</Link>
+            <Link to="/hr/contact?type=demo" data-hr-footer-demo="1">{t.footer.bookDemo}</Link>
             <Link to="/">{t.footer.qrLink}</Link>
           </div>
 

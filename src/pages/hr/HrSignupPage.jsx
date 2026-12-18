@@ -337,6 +337,13 @@ export default function HrSignupPage() {
                       </li>
                     ))}
                   </ul>
+
+                  <p className="hr-signup-demo-note">
+                    {s.preferDemoPrefix}
+                    <Link to="/hr/contact?type=demo" data-hr-signup-demo="1">
+                      {s.preferDemoLink}
+                    </Link>
+                  </p>
                 </div>
 
                 <div className="hr-signup-footer-note">

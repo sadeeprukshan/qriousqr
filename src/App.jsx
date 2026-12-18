@@ -22,6 +22,7 @@ const PrivacyPage = lazy(() => import('./pages/legal/PrivacyPage.jsx'));
 const ContactPage = lazy(() => import('./pages/ContactPage.jsx'));
 const HrLandingPage = lazy(() => import('./pages/hr/HrLandingPage.jsx'));
 const HrSignupPage = lazy(() => import('./pages/hr/HrSignupPage.jsx'));
+const HrContactPage = lazy(() => import('./pages/hr/HrContactPage.jsx'));
 
 // Lazy-loaded Admin pages
 const AdminLogin = lazy(() => import('./pages/admin/AdminLogin.jsx'));
@@ -277,6 +278,7 @@ export default function App() {
             <Route path="/" element={<LandingPage />} />
             <Route path="/hr" element={<HrLandingPage />} />
             <Route path="/hr/start" element={<HrSignupPage />} />
+            <Route path="/hr/contact" element={<HrContactPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/auth" element={<AuthPage />} />
             <Route path="/auth/set-password" element={<SetPasswordPage />} />

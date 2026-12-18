@@ -72,6 +72,108 @@
   color: #FFFFFF;
 }
 
+/* Second chip row: All / QR / HR / Demos */
+.admin-messages-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: -12px;
+  margin-bottom: 20px;
+}
+
+.messages-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.messages-chip-btn:hover {
+  border-color: #0E7C7B;
+}
+
+.messages-chip-btn.active {
+  background-color: #0E7C7B;
+  border-color: #0E7C7B;
+  color: #FFFFFF;
+}
+
+.messages-chip-count {
+  font-size: 11px;
+  font-weight: 800;
+  opacity: 0.8;
+}
+
+/* Product & Type Badges */
+.col-badges {
+  white-space: nowrap;
+}
+
+.msg-badges-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.msg-badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.badge-product-qr {
+  background-color: #F3F4F6;
+  color: #4B5563;
+}
+
+.badge-product-hr {
+  background-color: #E0F2FE;
+  color: #0369A1;
+}
+
+.badge-kind-quote {
+  background-color: #F5F1EB;
+  color: #5C544E;
+}
+
+.badge-kind-demo {
+  background-color: var(--primary-color);
+  color: #FFFFFF;
+}
+
+.demo-slot-val {
+  color: var(--primary-color);
+  font-weight: 700;
+}
+
+.btn-action.whatsapp-btn {
+  background-color: #E8F8EE;
+  border-color: #B7E4C7;
+  color: #15803D;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.btn-action.whatsapp-btn:hover {
+  background-color: #DCFCE7;
+}
+
 /* Loading & Empty States */
 .messages-loading,
 .messages-empty-state {
@@ -314,11 +416,12 @@
   margin-bottom: 6px;
 }
 
-.detail-name {
+.drawer-card .detail-name {
   font-size: 22px;
   font-weight: 800;
   margin: 0;
   letter-spacing: -0.01em;
+  color: var(--text);
 }
 
 .info-grid {
@@ -515,28 +618,33 @@
     order: 1;
     font-size: 11px;
   }
+
+  .col-badges {
+    order: 2;
+    margin-bottom: 4px;
+  }
   
   .col-name {
-    order: 2;
+    order: 3;
     font-size: 16px;
     margin-bottom: 4px;
   }
   
   .col-company {
-    order: 3;
+    order: 4;
     font-weight: 600;
     color: var(--text-soft);
     margin-bottom: 2px;
   }
   
   .col-email {
-    order: 4;
+    order: 5;
     font-size: 13px;
     margin-bottom: 8px;
   }
   
   .col-preview {
-    order: 5;
+    order: 6;
     font-size: 13px;
     margin-bottom: 12px;
     border-top: 1px solid var(--border);
@@ -544,7 +652,7 @@
   }
   
   .col-status {
-    order: 6;
+    order: 7;
   }
   
   .status-pill {
