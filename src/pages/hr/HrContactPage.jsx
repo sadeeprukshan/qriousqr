@@ -185,8 +185,13 @@ export default function HrContactPage() {
     }
 
     if (isDemo) {
-      if (preferredDate && (preferredDate < tomorrowIso || preferredDate > maxDateIso)) {
+      if (!preferredDate) {
+        errs.preferredDate = c.errors.dateRequired;
+      } else if (preferredDate < tomorrowIso || preferredDate > maxDateIso) {
         errs.preferredDate = c.errors.dateInvalid;
+      }
+      if (!preferredTime) {
+        errs.preferredTime = c.errors.timeRequired;
       }
       if (cleanMsg && cleanMsg.length > 4000) {
         errs.message = c.errors.messageMax;
@@ -227,12 +232,39 @@ export default function HrContactPage() {
     }
   };
 
+  const focusFirstError = (errs) => {
+    const order = [
+      ['name', '#hr-c-name'],
+      ['email', '#hr-c-email'],
+      ['phone', '#hr-c-phone'],
+      ['companyName', '#hr-c-company'],
+      ['countryCode', '#hr-c-country'],
+      ['teamSize', '[data-hr-team-size]'],
+      ['preferredDate', '#hr-c-date'],
+      ['preferredTime', '[data-hr-time-slot]'],
+      ['message', isDemo ? '#hr-c-demo-note' : '#hr-c-quote-need'],
+    ];
+    for (const [key, selector] of order) {
+      if (errs[key]) {
+        const el = document.querySelector(selector);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          if (typeof el.focus === 'function') el.focus();
+        }
+        break;
+      }
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setGeneralError('');
     const errs = validate();
     setFieldErrors(errs);
-    if (Object.keys(errs).length > 0) return;
+    if (Object.keys(errs).length > 0) {
+      focusFirstError(errs);
+      return;
+    }
 
     const cleanName = name.trim();
     const cleanEmail = email.trim();
@@ -258,8 +290,8 @@ export default function HrContactPage() {
     }
 
     if (isDemo) {
-      if (preferredDate) payload.preferred_date = preferredDate;
-      if (preferredTime) payload.preferred_time = preferredTime;
+      payload.preferred_date = preferredDate;
+      payload.preferred_time = preferredTime;
     }
 
     setSubmitting(true);
@@ -592,11 +624,12 @@ export default function HrContactPage() {
                     <>
                       <div className="hr-field">
                         <label htmlFor="hr-c-date" className="hr-label">
-                          {c.fields.preferredDate}
+                          {c.fields.preferredDate} <span className="hr-req">*</span>
                         </label>
                         <input
                           id="hr-c-date"
                           type="date"
+                          required
                           min={tomorrowIso}
                           max={maxDateIso}
                           className={`hr-input ${fieldErrors.preferredDate ? 'invalid' : ''}`}
@@ -612,7 +645,9 @@ export default function HrContactPage() {
                       </div>
 
                       <div className="hr-field">
-                        <span className="hr-label">{c.fields.preferredTime}</span>
+                        <span className="hr-label">
+                          {c.fields.preferredTime} <span className="hr-req">*</span>
+                        </span>
                         <div className="hr-time-chips" role="radiogroup" aria-label={c.fields.preferredTime}>
                           {c.fields.times.map((slot) => {
                             const active = preferredTime === slot.value;
@@ -625,7 +660,7 @@ export default function HrContactPage() {
                                 data-hr-time-slot={slot.value}
                                 className={`hr-time-chip ${active ? 'active' : ''}`}
                                 onClick={() => {
-                                  setPreferredTime(active ? '' : slot.value);
+                                  setPreferredTime(slot.value);
                                   clearError('preferredTime');
                                 }}
                               >
