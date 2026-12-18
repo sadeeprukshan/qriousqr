@@ -406,7 +406,7 @@ function hasAdminAccessMock(company) {
 export async function loadCompanyBranches(slug) {
   if (isMockMode) {
     const data = readMock(slug);
-    if (!data) return null;
+    if (!data || data.company?.product === 'hr') return null;
     const status = data.company.status || 'active';
     if (status !== 'active') {
       const allowed = hasAdminAccessMock(data.company);
@@ -419,7 +419,7 @@ export async function loadCompanyBranches(slug) {
 
   const { data: company } = await supabase
     .from('companies').select('*').eq('slug', slug).single();
-  if (!company) return null;
+  if (!company || company.product === 'hr') return null;
 
   if (company.status && company.status !== 'active') {
     const allowed = await hasAdminAccess(company.id);
@@ -440,7 +440,7 @@ export async function loadCompanyBranches(slug) {
 export async function loadMenu(slug, branchSlug) {
   if (isMockMode) {
     const data = readMock(slug);
-    if (!data) return null;
+    if (!data || data.company?.product === 'hr') return null;
     const status = data.company.status || 'active';
     if (status !== 'active') {
       const allowed = hasAdminAccessMock(data.company);
@@ -469,7 +469,7 @@ export async function loadMenu(slug, branchSlug) {
 
   const { data: company } = await supabase
     .from('companies').select('*').eq('slug', slug).single();
-  if (!company) return null;
+  if (!company || company.product === 'hr') return null;
 
   if (company.status && company.status !== 'active') {
     const allowed = await hasAdminAccess(company.id);

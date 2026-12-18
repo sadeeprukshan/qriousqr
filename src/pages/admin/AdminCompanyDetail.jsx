@@ -198,6 +198,9 @@ export default function AdminCompanyDetail() {
                 <div style={{ fontSize: '12px', color: '#9e9c9a', marginTop: '8px' }}>
                   Registered on: {new Date(company.created_at).toLocaleDateString()}
                 </div>
+                <div style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text)', marginTop: '6px' }} data-admin-company-product="1">
+                  Product: {company.product === 'hr' ? 'QriousQR HR' : 'QR menu'}
+                </div>
               </div>
             </div>
           </div>

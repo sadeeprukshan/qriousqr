@@ -215,7 +215,8 @@ export function AuthProvider({ children }) {
                   name_ar: data.company.name_ar,
                   role: isOwner ? 'owner' : (member?.role || 'staff'),
                   status: data.company.status || 'active',
-                  status_reason: data.company.status_reason || ''
+                  status_reason: data.company.status_reason || '',
+                  product: data.company.product || 'qr'
                 });
               }
             }
@@ -233,7 +234,7 @@ export function AuthProvider({ children }) {
     } else {
       const { data: memberRows, error } = await supabase
         .from('company_members')
-        .select('role, company_id, company:companies(id, slug, name_en, name_ar, status, status_reason)')
+        .select('role, company_id, company:companies(id, slug, name_en, name_ar, status, status_reason, product)')
         .eq('user_id', activeUser.id);
 
       if (isStale?.()) return;
@@ -249,7 +250,8 @@ export function AuthProvider({ children }) {
         name_ar: r.company?.name_ar,
         role: r.role,
         status: r.company?.status || 'active',
-        status_reason: r.company?.status_reason || ''
+        status_reason: r.company?.status_reason || '',
+        product: r.company?.product || 'qr'
       })).filter(item => item.id);
 
       setMemberships(list);
@@ -359,7 +361,7 @@ export function AuthProvider({ children }) {
 
         // Load the user's memberships. Pick the first (or their owned) company.
         const { data: rows } = await supabase.from('company_members')
-          .select('company_id, role, company:companies(id, status)')
+          .select('company_id, role, company:companies(id, status, product)')
           .eq('user_id', data.user.id);
 
         const owned = (rows || []).find(r => r.role === 'owner');

@@ -139,6 +139,7 @@ export default function AdminCompanies() {
   const [errorMsg, setErrorMsg] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'pending' | 'active' | 'restricted' | 'suspended'
+  const [productFilter, setProductFilter] = useState('all'); // 'all' | 'qr' | 'hr'
   const [openRowId, setOpenRowId] = useState(null);
   const [toast, setToast] = useState('');
   const navigate = useNavigate();
@@ -186,10 +187,21 @@ export default function AdminCompanies() {
     return countsObj;
   }, [companies]);
 
+  const productCounts = useMemo(() => {
+    const out = { all: companies.length, qr: 0, hr: 0 };
+    companies.forEach(c => {
+      if (c.product === 'hr') out.hr++;
+      else out.qr++;
+    });
+    return out;
+  }, [companies]);
+
   // Filtered and Searched companies
   const filteredCompanies = useMemo(() => {
     return companies.filter(c => {
       const matchesStatus = statusFilter === 'all' || c.status === statusFilter;
+      const prod = c.product === 'hr' ? 'hr' : 'qr';
+      const matchesProduct = productFilter === 'all' || prod === productFilter;
       
       const q = searchQuery.toLowerCase().trim();
       const matchesSearch = !q || 
@@ -198,9 +210,9 @@ export default function AdminCompanies() {
         (c.slug || '').toLowerCase().includes(q) || 
         (c.owner_email || '').toLowerCase().includes(q);
 
-      return matchesStatus && matchesSearch;
+      return matchesStatus && matchesProduct && matchesSearch;
     });
-  }, [companies, statusFilter, searchQuery]);
+  }, [companies, statusFilter, productFilter, searchQuery]);
 
   // Handle direct status changes (e.g. approve/reactivate)
   const handleStatusChange = async (cid, newStatus, reason = null) => {
@@ -273,6 +285,38 @@ export default function AdminCompanies() {
         gap: '20px',
         marginBottom: '24px'
       }}>
+        {/* Product Filter Chips */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }} data-admin-product-filters="1">
+          {[
+            { key: 'all', label: 'All' },
+            { key: 'qr', label: 'QR menu' },
+            { key: 'hr', label: 'HR' },
+          ].map(item => {
+            const isActive = productFilter === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                data-product-filter={item.key}
+                onClick={() => setProductFilter(item.key)}
+                style={{
+                  padding: '6px 14px',
+                  borderRadius: '20px',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  border: isActive ? '1px solid #0E7C7B' : '1px solid rgba(0,0,0,0.08)',
+                  cursor: 'pointer',
+                  backgroundColor: isActive ? '#0E7C7B' : '#FFFFFF',
+                  color: isActive ? '#FFFFFF' : 'var(--text)',
+                  transition: 'all 0.2s'
+                }}
+              >
+                {item.label} ({productCounts[item.key]})
+              </button>
+            );
+          })}
+        </div>
+
         {/* Status Chips */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
           {['all', 'pending', 'active', 'restricted', 'suspended'].map(status => {
@@ -428,7 +472,26 @@ export default function AdminCompanies() {
                             </div>
                           )}
                           <div>
-                            <div style={{ fontWeight: '600', fontSize: '14px', color: 'var(--text)' }}>{c.name_en}</div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <span style={{ fontWeight: '600', fontSize: '14px', color: 'var(--text)' }}>{c.name_en}</span>
+                              {c.product === 'hr' && (
+                                <span
+                                  data-hr-company-badge="1"
+                                  style={{
+                                    display: 'inline-block',
+                                    padding: '2px 8px',
+                                    borderRadius: '999px',
+                                    fontSize: '10px',
+                                    fontWeight: '800',
+                                    letterSpacing: '0.04em',
+                                    backgroundColor: '#E0F2FE',
+                                    color: '#0369A1',
+                                  }}
+                                >
+                                  HR
+                                </span>
+                              )}
+                            </div>
                             {c.name_ar && <div style={{ fontSize: '12px', color: 'var(--text-soft)', fontFamily: 'var(--font-ar)' }} dir="rtl">{c.name_ar}</div>}
                           </div>
                         </div>

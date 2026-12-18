@@ -452,7 +452,7 @@ export default function PublicMenu({ slug: propSlug, branchSlug: propBranchSlug,
     );
   }
 
-  if (!data || !data.branch) {
+  if (!data || !data.branch || data.company?.product === 'hr') {
     return (
       <div className="app-shell" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
         <div className="empty">

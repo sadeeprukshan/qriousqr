@@ -82,7 +82,7 @@ export default function PublicMenuRedirect() {
         const result = await loadCompanyBranches(slug);
         if (cancelled) return;
 
-        if (!result) {
+        if (!result || result.company?.product === 'hr') {
           setErrorMsg(t.noBranchesDesc);
           setLoading(false);
           return;

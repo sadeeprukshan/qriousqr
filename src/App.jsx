@@ -20,6 +20,8 @@ const SuspendedPage = lazy(() => import('./pages/SuspendedPage.jsx'));
 const TermsPage = lazy(() => import('./pages/legal/TermsPage.jsx'));
 const PrivacyPage = lazy(() => import('./pages/legal/PrivacyPage.jsx'));
 const ContactPage = lazy(() => import('./pages/ContactPage.jsx'));
+const HrLandingPage = lazy(() => import('./pages/hr/HrLandingPage.jsx'));
+const HrSignupPage = lazy(() => import('./pages/hr/HrSignupPage.jsx'));
 
 // Lazy-loaded Admin pages
 const AdminLogin = lazy(() => import('./pages/admin/AdminLogin.jsx'));
@@ -49,7 +51,7 @@ const KdsDisplay = lazy(() => import('./pages/KdsDisplay.jsx'));
 const QuickCheckin = lazy(() => import('./pages/QuickCheckin.jsx'));
 
 function ProtectedRoute({ children }) {
-  const { user, isSuperAdmin, isCustomer, loading, currentCompany } = useAuth();
+  const { user, isSuperAdmin, isCustomer, loading, currentCompany, signOut } = useAuth();
   const { pathname } = useLocation();
   
   if (loading) {
@@ -76,6 +78,73 @@ function ProtectedRoute({ children }) {
   }
   if ((currentCompany?.status === 'pending' || currentCompany?.status === 'restricted') && pathname !== '/pending-approval') {
     return <Navigate to="/pending-approval" replace />;
+  }
+  if (currentCompany?.product === 'hr') {
+    return (
+      <div style={{
+        display: 'flex',
+        minHeight: '100vh',
+        width: '100%',
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: '#FAF8F5',
+        color: 'var(--text)',
+        fontFamily: 'var(--font-en)',
+        padding: '20px',
+        boxSizing: 'border-box'
+      }}>
+        <div style={{
+          background: '#FFFFFF',
+          border: '1px solid var(--border)',
+          borderRadius: '16px',
+          padding: '40px 32px',
+          width: '100%',
+          maxWidth: '460px',
+          textAlign: 'center',
+          boxShadow: '0 8px 28px rgba(0,0,0,0.05)'
+        }}>
+          <h2 style={{ margin: '0 0 10px 0', fontSize: '22px', fontWeight: '800', color: 'var(--text)' }}>
+            Your company uses QriousQR HR
+          </h2>
+          <p style={{ color: 'var(--text-soft)', fontSize: '14px', margin: '0 0 24px 0', lineHeight: '1.6' }}>
+            Sign in on QriousQR HR to manage employees, attendance, leave and payroll.
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <a
+              href="https://erp.qriousqr.com"
+              style={{
+                display: 'inline-block',
+                padding: '12px 24px',
+                borderRadius: '10px',
+                backgroundColor: '#FF5722',
+                color: '#FFFFFF',
+                textDecoration: 'none',
+                fontWeight: '700',
+                fontSize: '14px'
+              }}
+            >
+              Open QriousQR HR
+            </a>
+            <button
+              type="button"
+              onClick={() => signOut()}
+              style={{
+                padding: '10px 20px',
+                borderRadius: '10px',
+                border: '1px solid var(--border)',
+                backgroundColor: '#FFFFFF',
+                color: 'var(--text)',
+                fontWeight: '600',
+                fontSize: '13px',
+                cursor: 'pointer'
+              }}
+            >
+              Sign out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
   
   return children;
@@ -206,6 +275,8 @@ export default function App() {
         <Suspense fallback={<AppLoader />}>
           <Routes>
             <Route path="/" element={<LandingPage />} />
+            <Route path="/hr" element={<HrLandingPage />} />
+            <Route path="/hr/start" element={<HrSignupPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/auth" element={<AuthPage />} />
             <Route path="/auth/set-password" element={<SetPasswordPage />} />

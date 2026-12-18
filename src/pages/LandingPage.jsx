@@ -35,6 +35,7 @@ export default function LandingPage() {
           <div className="landing-nav-links">
             <a href="#features">Features</a>
             <a href="#how-it-works">How it Works</a>
+            <Link to="/hr">HR System</Link>
             <Link to="/menu/kantami">Live Demo</Link>
             <Link
               to="/customer/login"
@@ -219,6 +220,7 @@ export default function LandingPage() {
         marginTop: '40px'
       }}>
         <div style={{ marginBottom: '8px' }}>
+          <Link to="/hr" style={{ color: 'inherit', textDecoration: 'none', margin: '0 12px', fontWeight: '600' }}>HR System</Link>
           <Link to="/auth" style={{ color: 'inherit', textDecoration: 'none', margin: '0 12px', fontWeight: '600' }}>Owner Login</Link>
           <Link to="/menu/kantami" style={{ color: 'inherit', textDecoration: 'none', margin: '0 12px', fontWeight: '600' }}>Demo Menu</Link>
           <Link to="/contact" style={{ color: 'inherit', textDecoration: 'none', margin: '0 12px', fontWeight: '600' }}>Get a Quote</Link>
