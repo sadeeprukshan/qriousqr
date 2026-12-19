@@ -23,6 +23,8 @@ const ContactPage = lazy(() => import('./pages/ContactPage.jsx'));
 const HrLandingPage = lazy(() => import('./pages/hr/HrLandingPage.jsx'));
 const HrSignupPage = lazy(() => import('./pages/hr/HrSignupPage.jsx'));
 const HrContactPage = lazy(() => import('./pages/hr/HrContactPage.jsx'));
+const FeaturesIndexPage = lazy(() => import('./pages/site/FeaturesIndexPage.jsx'));
+const FeaturePage = lazy(() => import('./pages/site/FeaturePage.jsx'));
 
 // Lazy-loaded Admin pages
 const AdminLogin = lazy(() => import('./pages/admin/AdminLogin.jsx'));
@@ -276,6 +278,8 @@ export default function App() {
         <Suspense fallback={<AppLoader />}>
           <Routes>
             <Route path="/" element={<LandingPage />} />
+            <Route path="/features" element={<FeaturesIndexPage />} />
+            <Route path="/features/:slug" element={<FeaturePage />} />
             <Route path="/hr" element={<HrLandingPage />} />
             <Route path="/hr/start" element={<HrSignupPage />} />
             <Route path="/hr/contact" element={<HrContactPage />} />
