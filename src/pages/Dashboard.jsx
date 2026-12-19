@@ -1367,7 +1367,7 @@ export default function Dashboard() {
               <path d="M15 7h2v2h-2z" />
               <path d="M15 15h2v2h-2z" />
             </svg>
-            <span>QRious Admin</span>
+            <span>QriousQR Admin</span>
           </div>
           <button className="btn-toggle-sidebar" onClick={() => setSidebarOpen(!sidebarOpen)}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

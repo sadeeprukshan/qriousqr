@@ -86,7 +86,7 @@ export default function SetPasswordPage() {
               <path d="M15 7h2v2h-2z" />
               <path d="M15 15h2v2h-2z" />
             </svg>
-            <span>QRious</span>
+            <span>QriousQR</span>
           </div>
 
           <div style={{ fontSize: '48px', marginBottom: '20px' }}>⚠️</div>
@@ -121,7 +121,7 @@ export default function SetPasswordPage() {
             <path d="M15 7h2v2h-2z" />
             <path d="M15 15h2v2h-2z" />
           </svg>
-          <span>QRious</span>
+          <span>QriousQR</span>
         </div>
 
         <h2 className="auth-title" style={{ fontSize: '20px', fontWeight: '800', textAlign: 'center', marginBottom: '6px' }}>

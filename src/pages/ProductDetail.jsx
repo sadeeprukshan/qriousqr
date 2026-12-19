@@ -158,7 +158,7 @@ export default function ProductDetail() {
 
   const handleShare = async () => {
     const shareData = {
-      title: product ? (isRtl ? product.name_ar : product.name_en) : 'QRious Menu',
+      title: product ? (isRtl ? product.name_ar : product.name_en) : 'QriousQR Menu',
       text: product ? (isRtl ? product.description_ar : product.description_en) : 'Check out this product!',
       url: window.location.href
     };

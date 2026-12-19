@@ -169,7 +169,7 @@ export default function ContactPage() {
               <path d="M15 7h2v2h-2z" />
               <path d="M15 15h2v2h-2z" />
             </svg>
-            <span>QRious</span>
+            <span>QriousQR</span>
           </Link>
           <Link to="/" className="contact-nav-back">← Back to Home</Link>
         </div>

@@ -386,7 +386,7 @@ export default function PublicMenu({ slug: propSlug, branchSlug: propBranchSlug,
 
   const shareMenu = async () => {
     const url = window.location.href.split('?')[0];
-    const title = c ? `${c.name_en} — Menu` : 'QRious Menu';
+    const title = c ? `${c.name_en} - Menu` : 'QriousQR Menu';
     const text = c ? `Check out ${c.name_en}'s menu` : 'Check out our menu!';
     if (navigator.share) {
       try { 

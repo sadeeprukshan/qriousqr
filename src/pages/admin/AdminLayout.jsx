@@ -127,7 +127,7 @@ export default function AdminLayout() {
           alignItems: 'center',
           gap: '8px'
         }}>
-          <h2 style={{ fontSize: '20px', fontWeight: '800', margin: 0, color: 'var(--primary-color)' }}>QRious Admin</h2>
+          <h2 style={{ fontSize: '20px', fontWeight: '800', margin: 0, color: 'var(--primary-color)' }}>QriousQR Admin</h2>
           <span style={{
             width: '6px',
             height: '6px',

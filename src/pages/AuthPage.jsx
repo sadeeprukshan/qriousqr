@@ -464,7 +464,7 @@ export default function AuthPage() {
             <path d="M15 7h2v2h-2z" />
             <path d="M15 15h2v2h-2z" />
           </svg>
-          <span>QRious</span>
+          <span>QriousQR</span>
         </Link>
 
         {isEmailConfirmSent ? (

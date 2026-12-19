@@ -262,7 +262,7 @@ export async function getInviteByToken(token) {
   
   return {
     invite,
-    companyName: invite.company?.name_en || 'QRious Restaurant'
+    companyName: invite.company?.name_en || 'QriousQR Restaurant'
   };
 }
 

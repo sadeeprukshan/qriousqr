@@ -41,7 +41,7 @@ export function setDocumentMeta({ title, description, themeColor, imageUrl, url 
 }
 
 export function resetDocumentMeta() {
-  document.title = 'QRious — Digital Menu';
+  document.title = 'QriousQR - Digital Menu';
   const themeMeta = document.head.querySelector('meta[name="theme-color"]');
   if (themeMeta) themeMeta.setAttribute('content', '#FF5722');
   // Leave OG/Twitter tags in place — they only apply when tenants share their menu URL.

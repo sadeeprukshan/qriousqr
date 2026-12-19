@@ -117,7 +117,7 @@ export default function AdminLogin() {
         boxShadow: '0 10px 40px rgba(0,0,0,0.5)'
       }}>
         <div style={{ textAlign: 'center', marginBottom: '32px' }}>
-          <h2 style={{ fontSize: '28px', fontWeight: '800', margin: '0 0 8px 0', color: 'var(--primary-color)' }}>QRious Admin</h2>
+          <h2 style={{ fontSize: '28px', fontWeight: '800', margin: '0 0 8px 0', color: 'var(--primary-color)' }}>QriousQR Admin</h2>
           <p style={{ fontSize: '14px', color: '#8e8c8a', margin: 0 }}>Platform administration</p>
         </div>
 
