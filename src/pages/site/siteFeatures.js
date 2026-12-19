@@ -138,8 +138,8 @@ export const FEATURES = [
     highlights: [
       { title: 'Every order, every item', text: 'Items, options and notes, with Arabic dish names when you have them.' },
       { title: 'Start and ready in one tap', text: 'Orders move from new to preparing to ready. Recall brings an order back if it was marked ready by mistake.' },
-      { title: 'Alerts that get noticed', text: 'A sound plays when an order is ready, so nothing waits on the pass.' },
-      { title: 'Kitchen tickets', text: 'The QriousQR Kitchen app for Android can print a ticket for each order on a network printer.' },
+      { title: 'Alerts that get noticed', text: 'A sound plays when a new order arrives, and orders that wait too long are highlighted.' },
+      { title: 'Kitchen tickets', text: 'The QriousQR Kitchen app for Android can act as a network printer for your current POS, so its kitchen tickets appear on the screen.' },
       { title: 'Kitchen report', text: 'See preparation times by order and by dish, find late orders, and export to Excel or print.' },
     ],
     steps: [
@@ -178,19 +178,19 @@ export const FEATURES = [
     group: 'restaurant',
     icon: 'gift',
     name: 'Diner rewards',
-    short: 'Diners sign up once and get buy-one-get-one coupons they redeem at your counter.',
+    short: 'Premium diners get buy-one-get-one coupons they redeem at your counter.',
     title: 'Bring diners back with buy-one-get-one rewards',
     intro:
-      'Diners create a free QriousQR account. Premium members receive three buy-one-get-one coupons every year, and each one is redeemed safely at the counter with two PINs.',
+      'Diners create a free QriousQR account. Premium members get three buy-one-get-one coupons per restaurant every year, and each one is redeemed safely at the counter with two PINs.',
     highlights: [
-      { title: 'Free diner accounts', text: 'Diners register with their email or phone and see their coupons and orders in one place.' },
+      { title: 'Free diner accounts', text: 'Diners sign in with their email or phone number and see their coupons and orders in one place.' },
       { title: 'Safe redemption', text: 'Each claim needs the restaurant\'s PIN and the diner\'s PIN. Too many wrong PINs lock the claim for a while.' },
       { title: 'Fresh every year', text: 'Coupons renew each January, and unused coupons expire at the end of the year.' },
       { title: 'Every claim recorded', text: 'You always know which coupons were redeemed, and when.' },
     ],
     steps: [
       'The diner signs up for a QriousQR account.',
-      'They show a coupon at your counter.',
+      'Premium members choose a coupon at your counter.',
       'Staff enter the restaurant PIN and the diner enters theirs.',
     ],
     where: 'Diners use any phone browser. Claims are confirmed at your counter.',
@@ -254,7 +254,7 @@ export const FEATURES = [
     intro:
       'Ring up sales on a tablet or a phone, print receipts and kitchen tickets on your network printers, and close the day with a clear Z-report. Every sale updates your stock and your accounts automatically.',
     highlights: [
-      { title: 'Quick cashier login', text: 'Each cashier signs in with a PIN, and discounts are limited by role.' },
+      { title: 'Quick cashier login', text: 'Each cashier signs in with a PIN. Discounts above your limit need a manager PIN.' },
       { title: 'VAT and ZATCA ready', text: 'VAT on every line and a ZATCA QR code on every receipt.' },
       { title: 'Keeps selling offline', text: 'If the internet drops, sales are kept on the device and sent when it is back.' },
       { title: 'Printers on your network', text: 'The QriousQR POS app for Android prints receipts and kitchen tickets on network printers, 58 or 80 mm.' },
@@ -419,12 +419,12 @@ export const FEATURES = [
     group: 'erp',
     icon: 'sign',
     name: 'Documents and e-signature',
-    short: 'Attach files to any record and send documents for signature online.',
+    short: 'Attach files to your invoices, bills and employees, and send documents for signature online.',
     title: 'Keep your files in order and get documents signed online',
     intro:
       'Attach files to the records they belong to, and send contracts and forms for signature. Signers open an email link, sign online in the order you choose, and you get a signed PDF.',
     highlights: [
-      { title: 'Files on every record', text: 'Attach PDFs and images, up to 20 MB each, to the records they belong to.' },
+      { title: 'Files where they belong', text: 'Attach PDFs and images, up to 20 MB each, to invoices, bills, payments, purchase orders, employees and more.' },
       { title: 'Signing in order', text: 'Choose who signs first. The next signer is invited when the previous one has signed.' },
       { title: 'Place signature boxes', text: 'Click on the page to place each signer\'s box.' },
       { title: 'No account for signers', text: 'Signers sign from an email link. They do not need a QriousQR account.' },

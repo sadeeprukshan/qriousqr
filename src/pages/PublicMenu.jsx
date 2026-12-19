@@ -334,6 +334,16 @@ export default function PublicMenu({ slug: propSlug, branchSlug: propBranchSlug,
     if (!strip) return;
     const activePill = strip.querySelector('[data-active="true"]');
     if (!activePill) return;
+    // Embedded as the live preview on the landing page: scrollIntoView would also
+    // scroll the parent page, so only slide the tab strip itself.
+    if (window.self !== window.top) {
+      const scroller = activePill.parentElement;
+      const stripBox = scroller.getBoundingClientRect();
+      const pillBox = activePill.getBoundingClientRect();
+      const delta = pillBox.left + pillBox.width / 2 - (stripBox.left + stripBox.width / 2);
+      scroller.scrollBy({ left: delta, behavior: 'smooth' });
+      return;
+    }
     activePill.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
   }, [activeCat]);
 
