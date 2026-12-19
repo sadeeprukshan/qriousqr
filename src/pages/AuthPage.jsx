@@ -744,7 +744,7 @@ export default function AuthPage() {
                   <div className="form-group">
                     <label htmlFor="slug">Menu URL Slug</label>
                     <div className="slug-input-wrapper">
-                      <span className="slug-prefix">qrious.com/menu/</span>
+                      <span className="slug-prefix">qriousqr.com/menu/</span>
                       <input 
                         id="slug"
                         type="text" 

@@ -814,6 +814,7 @@ body[dir="rtl"] .lang-switch { right: auto; left: 14px; }
   border: none;
   border-radius: 0;
   flex: 1;
+  min-width: 0;
   padding: 12px 12px 12px 4px;
 }
 .slug-input-wrapper input:focus {
@@ -824,6 +825,17 @@ body[dir="rtl"] .lang-switch { right: auto; left: 14px; }
   color: var(--text-soft);
   font-weight: 600;
   padding-left: 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+@media (max-width: 420px) {
+  .slug-prefix {
+    font-size: 12px;
+    padding-left: 10px;
+  }
+  .slug-input-wrapper input {
+    padding: 12px 10px 12px 4px;
+  }
 }
 .btn-submit-auth {
   background: var(--primary-color);
