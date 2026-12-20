@@ -277,7 +277,7 @@ export default function AdminReports() {
           gap: '12px'
         }}>
           <h2 style={{ fontSize: '18px', fontWeight: '800', margin: 0, color: 'var(--text)' }}>
-            New Sign-ups — Last {days} Days
+            New Sign-ups - Last {days} Days
           </h2>
           <div style={{ display: 'flex', gap: '4px', background: '#F1F5F9', padding: '4px', borderRadius: '8px' }}>
             {[7, 30, 90].map(val => (

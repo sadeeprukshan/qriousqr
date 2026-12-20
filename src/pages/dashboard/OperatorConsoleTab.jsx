@@ -651,7 +651,7 @@ export default function OperatorConsoleTab({ company }) {
       {/* Claim History Section */}
       <div style={{ marginTop: '24px', borderTop: '1px solid var(--border)', paddingTop: '32px' }}>
         <h3 style={{ margin: '0 0 4px 0', fontSize: '16px', fontWeight: '800', color: 'var(--text)' }}>
-          Claim History — last 90 days
+          Claim History - last 90 days
         </h3>
         <p style={{ margin: '0 0 20px 0', fontSize: '13px', color: 'var(--text-soft)' }}>
           Latest authorized coupon claims for your store.
@@ -709,7 +709,7 @@ export default function OperatorConsoleTab({ company }) {
                             {claim.customer_phone}
                           </a>
                         ) : (
-                          <span style={{ color: 'var(--text-soft)' }}>—</span>
+                          <span style={{ color: 'var(--text-soft)' }}>-</span>
                         )}
                       </td>
                       <td style={{ padding: '12px 16px' }}>
@@ -718,7 +718,7 @@ export default function OperatorConsoleTab({ company }) {
                             {claim.customer_email}
                           </a>
                         ) : (
-                          <span style={{ color: 'var(--text-soft)' }}>—</span>
+                          <span style={{ color: 'var(--text-soft)' }}>-</span>
                         )}
                       </td>
                     </tr>

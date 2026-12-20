@@ -1748,7 +1748,7 @@ export default function Dashboard() {
                             onChange={handleProfileChange}
                           >
                             {PROFILE_CURRENCIES.map(curr => (
-                              <option key={curr.code} value={curr.code}>{curr.code} — {curr.symbol} — {curr.name}</option>
+                              <option key={curr.code} value={curr.code}>{curr.code} - {curr.symbol} - {curr.name}</option>
                             ))}
                           </select>
                         </div>
@@ -2149,7 +2149,7 @@ export default function Dashboard() {
                         WhatsApp Branding / <span style={{ fontFamily: 'var(--font-ar)' }}>تخصيص الواتساب</span>
                       </h4>
                       <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-soft)', lineHeight: '1.5' }}>
-                        For your restaurant logo to appear on WhatsApp order notifications, set your logo as the profile picture on the WhatsApp Business account used on your restaurant's tablet/phone. This uses no API — messages are sent from your device when the operator taps Prepared.
+                        For your restaurant logo to appear on WhatsApp order notifications, set your logo as the profile picture on the WhatsApp Business account used on your restaurant's tablet/phone. This uses no API - messages are sent from your device when the operator taps Prepared.
                       </p>
                     </div>
                   </div>
@@ -2206,7 +2206,7 @@ export default function Dashboard() {
                           </td>
                           <td><code>/{b.slug}</code></td>
                           <td>
-                            <span style={{ fontSize: '13px' }}>{b.address_en || '—'}</span>
+                            <span style={{ fontSize: '13px' }}>{b.address_en || '-'}</span>
                           </td>
                           <td>
                             {isLocked ? (
@@ -2595,7 +2595,7 @@ export default function Dashboard() {
                                   type="button"
                                   role="switch"
                                   aria-checked={p.is_available}
-                                  aria-label={p.is_available ? 'Available — click to hide' : 'Unavailable — click to show'}
+                                  aria-label={p.is_available ? 'Available - click to hide' : 'Unavailable - click to show'}
                                   onClick={(e) => handleToggleAvailability(e, p)}
                                   className={`avail-toggle ${p.is_available ? 'is-on' : 'is-off'}`}
                                 >
@@ -2767,7 +2767,7 @@ export default function Dashboard() {
 
               {/* Coupons Analytics Card */}
               <div className="chart-card-full" style={{ marginTop: '24px' }}>
-                <h4>Coupons — last 30 days</h4>
+                <h4>Coupons - last 30 days</h4>
                 {!couponStats || couponStats.issued === 0 ? (
                   <div style={{ padding: '40px 0', textAlign: 'center', color: 'var(--text-soft)', fontSize: '15px' }}>
                     No coupons issued for this restaurant yet.
@@ -2939,7 +2939,7 @@ export default function Dashboard() {
                                     </button>
                                   </div>
                                 ) : (
-                                  <span className="action-na">—</span>
+                                  <span className="action-na">-</span>
                                 )}
                               </td>
                             )}
@@ -3393,7 +3393,7 @@ export default function Dashboard() {
                     value={productForm.coupon_category || ''} 
                     onChange={e => setProductForm({ ...productForm, coupon_category: e.target.value })}
                   >
-                    <option value="">— None / لا شيء —</option>
+                    <option value="">- None / لا شيء -</option>
                     <option value="main_course">Main course / طبق رئيسي</option>
                     <option value="dessert">Dessert / حلوى</option>
                     <option value="beverage">Beverage / مشروب</option>

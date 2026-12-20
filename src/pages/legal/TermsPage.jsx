@@ -27,7 +27,7 @@ export default function TermsPage() {
             &larr; Back to Home
           </Link>
           <h1 style={{ fontSize: '28px', fontWeight: '800', margin: '16px 0 8px 0', color: 'var(--text)' }}>
-            QriousQR — Terms of Service
+            QriousQR - Terms of Service
           </h1>
           <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-soft)' }}>
             Last updated: July 13, 2026

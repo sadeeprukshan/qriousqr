@@ -154,7 +154,7 @@ export default function PublicMenu({ slug: propSlug, branchSlug: propBranchSlug,
     // them invalid ("start_url ignored"). All URLs must be absolute.
     const origin = window.location.origin;
     const manifest = {
-      name: `${c.name_en} — ${b.name_en}`,
+      name: `${c.name_en} - ${b.name_en}`,
       short_name: c.name_en.slice(0, 12),
       start_url: `${origin}${window.location.pathname}`,
       scope: `${origin}/menu/${c.slug}/`,
@@ -184,7 +184,7 @@ export default function PublicMenu({ slug: propSlug, branchSlug: propBranchSlug,
     const c = data.company;
     const b = data.branch;
     const isRtl = lang === 'ar';
-    const title = `${isRtl ? (c.name_ar || c.name_en) : c.name_en}${b ? ' — ' + (isRtl ? (b.name_ar || b.name_en) : b.name_en) : ''}`;
+    const title = `${isRtl ? (c.name_ar || c.name_en) : c.name_en}${b ? ' - ' + (isRtl ? (b.name_ar || b.name_en) : b.name_en) : ''}`;
     const description = isRtl ? (c.description_ar || c.description_en || '') : (c.description_en || '');
     const imageUrl = c.cover_url || c.logo_url || '';
     setDocumentMeta({

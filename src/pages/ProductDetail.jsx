@@ -140,7 +140,7 @@ export default function ProductDetail() {
     
     const prodName = isRtl ? (product.name_ar || product.name_en) : product.name_en;
     const restName = isRtl ? (c.name_ar || c.name_en) : c.name_en;
-    const title = `${prodName} | ${restName}${b ? ' — ' + (isRtl ? (b.name_ar || b.name_en) : b.name_en) : ''}`;
+    const title = `${prodName} | ${restName}${b ? ' - ' + (isRtl ? (b.name_ar || b.name_en) : b.name_en) : ''}`;
     const description = isRtl ? (product.description_ar || product.description_en || '') : (product.description_en || '');
     const imageUrl = product.image_url || c.logo_url || '';
     

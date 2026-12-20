@@ -781,6 +781,17 @@ body[dir="rtl"] .lang-switch { right: auto; left: 14px; }
 }
 .form-row .half {
   flex: 1;
+  min-width: 0;
+}
+@media (max-width: 480px) {
+  .auth-card .form-row {
+    flex-direction: column;
+    gap: 18px;
+  }
+  .auth-card .form-row .half {
+    flex: none;
+    width: 100%;
+  }
 }
 .form-divider {
   font-size: 12px;

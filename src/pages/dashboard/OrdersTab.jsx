@@ -215,7 +215,7 @@ export default function OrdersTab({ company, branches }) {
         if (waTab) waTab.close();
         if (!phone) {
           setTimeout(() => {
-            setToastMessage(`Order marked ready. Customer has no phone on file — in-app notification only.`);
+            setToastMessage(`Order marked ready. Customer has no phone on file - in-app notification only.`);
             setToastVisible(true);
           }, 1200);
         }

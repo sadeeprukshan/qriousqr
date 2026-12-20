@@ -338,7 +338,7 @@ export default function ContactPage() {
       </main>
 
       <QSuccessToast
-        message="Message sent — we'll be in touch within 24 hours."
+        message="Message sent - we'll be in touch within 24 hours."
         visible={showSuccessToast}
         onDismiss={() => setShowSuccessToast(false)}
       />

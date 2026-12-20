@@ -8,7 +8,7 @@ const TEXT = {
   en: {
     newPass: 'New Password',
     confirmPass: 'Confirm New Password',
-    placeholder: '6–72 characters',
+    placeholder: '6-72 characters',
     submit: 'Change Password',
     changing: 'Changing...',
     success: 'Password updated.',

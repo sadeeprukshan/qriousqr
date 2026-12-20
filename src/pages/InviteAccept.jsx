@@ -301,7 +301,7 @@ export default function InviteAccept() {
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="6–72 characters"
+              placeholder="6-72 characters"
               required
               minLength={6}
               maxLength={72}

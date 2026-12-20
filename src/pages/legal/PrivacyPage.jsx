@@ -27,7 +27,7 @@ export default function PrivacyPage() {
             &larr; Back to Home
           </Link>
           <h1 style={{ fontSize: '28px', fontWeight: '800', margin: '16px 0 8px 0', color: 'var(--text)' }}>
-            QriousQR — Privacy Policy
+            QriousQR - Privacy Policy
           </h1>
           <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-soft)' }}>
             Last updated: July 13, 2026
@@ -67,7 +67,7 @@ export default function PrivacyPage() {
               <li>Supabase (Australia region): our hosting and database provider.</li>
               <li>Resend (email service, planned): to send account and reminder emails.</li>
               <li>We do not sell your data. We do not share it with advertisers.</li>
-              <li>Tenants see the personal data of Customers who redeem coupons at their restaurant (name, phone, email, redemption history) — this is required to fulfill the coupon.</li>
+              <li>Tenants see the personal data of Customers who redeem coupons at their restaurant (name, phone, email, redemption history) - this is required to fulfill the coupon.</li>
             </ul>
           </section>
 

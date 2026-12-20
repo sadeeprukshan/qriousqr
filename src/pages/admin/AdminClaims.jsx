@@ -151,7 +151,7 @@ export default function AdminClaims() {
             ) : (
               claims.map(c => {
                 const createdStr = new Date(c.created_at).toLocaleString();
-                const completedStr = c.completed_at ? new Date(c.completed_at).toLocaleString() : '—';
+                const completedStr = c.completed_at ? new Date(c.completed_at).toLocaleString() : '-';
                 const statusPill = getStatusPillStyles(c.status);
 
                 return (
