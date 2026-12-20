@@ -31,7 +31,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Year is server-computed; do NOT accept from request — that would let someone re-fire last year's tier.
+    // Year is server-computed; do NOT accept from request - that would let someone re-fire last year's tier.
     const year = new Date().getUTCFullYear();
 
     const supabase = createClient(
@@ -114,5 +114,5 @@ Deno.serve(async (req) => {
 function subjectFor(tier: number): string {
   return tier === 7
     ? "Your BOGO coupons expire in a week"
-    : "Last chance — your BOGO coupons expire tomorrow";
+    : "Last chance - your BOGO coupons expire tomorrow";
 }

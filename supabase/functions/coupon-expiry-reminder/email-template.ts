@@ -75,7 +75,7 @@ export function renderReminderEmail(r: Recipient, tier_days: number): string {
   
   const bodyText = tier_days === 7
     ? `You have ${r.unused_count} unused BOGO ${plural(r.unused_count, 'coupon')} at ${r.restaurants.length} ${plural(r.restaurants.length, 'restaurant')} that expire on December 31.`
-    : `Last chance — your ${r.unused_count} unused BOGO ${plural(r.unused_count, 'coupon')} expire tomorrow at midnight.`;
+    : `Last chance - your ${r.unused_count} unused BOGO ${plural(r.unused_count, 'coupon')} expire tomorrow at midnight.`;
 
   const ctaLabel = tier_days === 7
     ? "View my coupons"
