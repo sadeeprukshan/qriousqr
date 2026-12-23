@@ -20,7 +20,10 @@ import {
   getBranches,
   addBranch,
   updateBranch,
-  deleteBranch
+  deleteBranch,
+  getBranchExclusions,
+  setBranchMenuExcluded,
+  getSharedMenu
 } from '../services/dashboardService.js';
 import { loadAllergens, loadTags, createTag } from '../services/dataService.js';
 import {
@@ -137,6 +140,9 @@ export default function Dashboard() {
   const [company, setCompany] = useState(null);
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
+  const [sharedCategories, setSharedCategories] = useState([]);
+  const [sharedProducts, setSharedProducts] = useState([]);
+  const [branchExclusions, setBranchExclusions] = useState([]);
   const [analytics, setAnalytics] = useState({ dailyVisitors: [], topProducts: [] });
   
   // Master lists
@@ -181,6 +187,7 @@ export default function Dashboard() {
     address_en: '', address_ar: '',
     phone: '', whatsapp: '', google_map: '', cover_url: '',
     hours: DEFAULT_HOURS, is_active: true, is_default: false,
+    use_default_menu: true,
     sort_order: 0
   });
   const [branchCoverFile, setBranchCoverFile] = useState(null);
@@ -408,6 +415,31 @@ export default function Dashboard() {
     loadDashboardData();
   }, [user, currentCompanyId, memberships]);
 
+  const selectedBranch = useMemo(
+    () => branches.find(b => b.id === selectedBranchId) || null,
+    [branches, selectedBranchId]
+  );
+  const defaultBranch = useMemo(
+    () => branches.find(b => b.is_default) || null,
+    [branches]
+  );
+  const isSelectedDefault = Boolean(selectedBranch?.is_default);
+  const isSharingBranch = Boolean(
+    selectedBranch &&
+    !selectedBranch.is_default &&
+    selectedBranch.use_default_menu !== false &&
+    defaultBranch &&
+    defaultBranch.id !== selectedBranch.id
+  );
+  const excludedCategoryIds = useMemo(
+    () => new Set(branchExclusions.filter(e => e?.category_id).map(e => e.category_id)),
+    [branchExclusions]
+  );
+  const excludedProductIds = useMemo(
+    () => new Set(branchExclusions.filter(e => e?.product_id).map(e => e.product_id)),
+    [branchExclusions]
+  );
+
   // Load scoped branch categories & products when branchId changes
   useEffect(() => {
     if (!company || !selectedBranchId) return;
@@ -416,18 +448,27 @@ export default function Dashboard() {
     (async () => {
       setLoading(true);
       try {
-        const cats = await getCategories(company.id, company.slug, selectedBranchId);
+        const [cats, prods, sharedMenu, exclusions] = await Promise.all([
+          getCategories(company.id, company.slug, selectedBranchId),
+          getProducts(company.id, company.slug, selectedBranchId),
+          isSharingBranch
+            ? getSharedMenu(company.id, company.slug, selectedBranchId)
+            : Promise.resolve({ categories: [], products: [] }),
+          isSharingBranch
+            ? getBranchExclusions(selectedBranchId)
+            : Promise.resolve([])
+        ]);
         if (cancelled) return;
+        const nextSharedCats = sharedMenu?.categories || [];
+        const nextSharedProds = sharedMenu?.products || [];
         setCategories(cats);
-        if (cats.length > 0) {
-          setSelectedCatId(cats[0].id);
-        } else {
-          setSelectedCatId('');
-        }
-
-        const prods = await getProducts(company.id, company.slug, selectedBranchId);
-        if (cancelled) return;
         setProducts(prods);
+        setSharedCategories(nextSharedCats);
+        setSharedProducts(nextSharedProds);
+        setBranchExclusions(exclusions || []);
+
+        const firstCat = (isSharingBranch ? nextSharedCats[0] : null) || cats[0];
+        setSelectedCatId(firstCat ? firstCat.id : '');
       } catch (err) {
         console.error(err);
       } finally {
@@ -435,7 +476,7 @@ export default function Dashboard() {
       }
     })();
     return () => { cancelled = true; };
-  }, [selectedBranchId, company]);
+  }, [selectedBranchId, company, isSharingBranch, defaultBranch?.id]);
 
   // Load scoped branch analytics when range or branchId changes
   useEffect(() => {
@@ -695,6 +736,7 @@ export default function Dashboard() {
         hours: branch.hours || DEFAULT_HOURS,
         is_active: branch.is_active ?? true,
         is_default: branch.is_default ?? false,
+        use_default_menu: branch.use_default_menu !== false,
         sort_order: branch.sort_order || 0
       });
       setBranchCoverPreview(branch.cover_url || '');
@@ -705,6 +747,7 @@ export default function Dashboard() {
         address_en: '', address_ar: '',
         phone: '', whatsapp: '', google_map: '', cover_url: '',
         hours: DEFAULT_HOURS, is_active: true, is_default: false,
+        use_default_menu: true,
         sort_order: branches.length
       });
       setBranchCoverPreview('');
@@ -819,6 +862,10 @@ export default function Dashboard() {
 
   const confirmDeleteBranch = (branch) => {
     if (isStaff) return;
+    if (branch.is_default) {
+      showAlert('error', 'Make another branch the default first.');
+      return;
+    }
     if (branches.length <= 1) {
       showAlert('error', 'You must have at least one branch.');
       return;
@@ -948,8 +995,9 @@ export default function Dashboard() {
       const remaining = categories.filter(c => c.id !== catToDelete.id);
       setCategories(remaining);
       setProducts(products.filter(p => p.category_id !== catToDelete.id));
-      if (selectedCatId === catToDelete.id && remaining.length > 0) {
-        setSelectedCatId(remaining[0].id);
+      if (selectedCatId === catToDelete.id) {
+        const nextCat = remaining[0] || (isSharingBranch ? sharedCategories[0] : null);
+        setSelectedCatId(nextCat ? nextCat.id : '');
       }
       setShowDeleteCatModal(false);
       setCatToDelete(null);
@@ -1122,6 +1170,51 @@ export default function Dashboard() {
       showAlert('error', 'Failed to duplicate product.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const mapExclusionError = (err) => {
+    const msg = String(err?.message || '');
+    if (msg.includes('not_allowed')) return 'You do not have permission to change this branch menu.';
+    if (msg.includes('default_branch')) return 'Items cannot be switched off on the default branch.';
+    if (msg.includes('not_shared_item')) return 'This item is not part of the shared main menu.';
+    if (msg.includes('branch_not_found')) return 'Branch not found.';
+    if (msg.includes('one_target_required')) return 'Could not update this item.';
+    return 'Could not update this item. Please try again.';
+  };
+
+  const applyExclusionState = (list, { categoryId = null, productId = null }, excluded) => {
+    if (excluded) {
+      const exists = list.some(e =>
+        categoryId ? e.category_id === categoryId : e.product_id === productId
+      );
+      if (exists) return list;
+      return [...list, { category_id: categoryId, product_id: productId }];
+    }
+    return list.filter(e =>
+      categoryId ? e.category_id !== categoryId : e.product_id !== productId
+    );
+  };
+
+  const handleToggleSharedExclusion = async ({ categoryId = null, productId = null }) => {
+    if (isLocked || !selectedBranchId) return;
+    const currentlyExcluded = categoryId
+      ? excludedCategoryIds.has(categoryId)
+      : excludedProductIds.has(productId);
+    const nextExcluded = !currentlyExcluded;
+
+    setBranchExclusions(prev =>
+      applyExclusionState(prev, { categoryId, productId }, nextExcluded)
+    );
+
+    try {
+      await setBranchMenuExcluded(selectedBranchId, { categoryId, productId }, nextExcluded);
+    } catch (err) {
+      console.error(err);
+      setBranchExclusions(prev =>
+        applyExclusionState(prev, { categoryId, productId }, currentlyExcluded)
+      );
+      showAlert('error', mapExclusionError(err));
     }
   };
 
@@ -1344,8 +1437,18 @@ export default function Dashboard() {
     );
   }
 
-  const filteredProducts = products.filter(p => p.category_id === selectedCatId);
-  const activeCategory = categories.find(c => c.id === selectedCatId);
+  const activeSharedCategory = isSharingBranch
+    ? sharedCategories.find(c => c.id === selectedCatId) || null
+    : null;
+  const activeOwnCategory = categories.find(c => c.id === selectedCatId) || null;
+  const activeCategory = activeSharedCategory || activeOwnCategory;
+  const isSelectedCategoryShared = Boolean(activeSharedCategory);
+  const isSelectedSharedCatExcluded = Boolean(
+    activeSharedCategory && excludedCategoryIds.has(activeSharedCategory.id)
+  );
+  const filteredProducts = isSelectedCategoryShared
+    ? sharedProducts.filter(p => p.category_id === selectedCatId)
+    : products.filter(p => p.category_id === selectedCatId);
 
   const lastNDaysVisitors = analytics.dailyVisitors.slice(-analyticsRange);
   const maxVisitorCount = Math.max(...lastNDaysVisitors.map(v => v.count), 1);
@@ -2201,6 +2304,19 @@ export default function Dashboard() {
                               <div>
                                 <span style={{ fontWeight: 600, display: 'block' }}>{b.name_en}</span>
                                 <span style={{ fontSize: '12px', color: '#7f8c8d' }}>{b.name_ar}</span>
+                                {!b.is_default && (
+                                  <span
+                                    style={{
+                                      display: 'block',
+                                      fontSize: '11px',
+                                      fontWeight: 600,
+                                      marginTop: '2px',
+                                      color: b.use_default_menu !== false ? 'var(--secondary-color)' : '#7f8c8d'
+                                    }}
+                                  >
+                                    {b.use_default_menu !== false ? 'Shares the main menu' : 'Own menu only'}
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </td>
@@ -2239,13 +2355,19 @@ export default function Dashboard() {
                           </td>
                           {!isLocked && (
                             <td>
-                              <div className="member-actions-group">
+                              <div className="member-actions-group" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
                                 <button className="btn-edit-text" onClick={() => openBranchForm(b)}>
                                   Edit
                                 </button>
-                                <button className="btn-delete-text" onClick={() => confirmDeleteBranch(b)}>
-                                  Delete
-                                </button>
+                                {b.is_default ? (
+                                  <span style={{ fontSize: '11px', color: '#7f8c8d' }}>
+                                    Make another branch the default first.
+                                  </span>
+                                ) : (
+                                  <button className="btn-delete-text" onClick={() => confirmDeleteBranch(b)}>
+                                    Delete
+                                  </button>
+                                )}
                               </div>
                             </td>
                           )}
@@ -2265,11 +2387,43 @@ export default function Dashboard() {
               {/* Scoped Branch Selector inside Menu Tab */}
               <div className="menu-branch-scope-selector settings-card" style={{ marginBottom: '20px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
-                  <div>
-                    <h4 style={{ margin: 0 }}>Scoped Branch Scope</h4>
-                    <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#7f8c8d' }}>
-                      All category and product edits below are scoped to this branch.
-                    </p>
+                  <div style={{ flex: 1, minWidth: '220px' }}>
+                    <h4 style={{ margin: 0 }}>Branch</h4>
+                    {isSelectedDefault ? (
+                      <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#7f8c8d' }}>
+                        Changes here show in every branch that shares this menu.
+                      </p>
+                    ) : isSharingBranch ? (
+                      <>
+                        <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#7f8c8d', lineHeight: '1.5' }}>
+                          This branch shows the menu of {defaultBranch.name_en}. Switch off anything this branch does not sell. To change names, prices or photos, edit {defaultBranch.name_en}.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedBranchId(defaultBranch.id);
+                            sessionStorage.setItem('qrious:selectedBranchId', defaultBranch.id);
+                          }}
+                          style={{
+                            marginTop: '8px',
+                            padding: '5px 10px',
+                            borderRadius: '6px',
+                            border: '1px solid var(--border)',
+                            background: '#FFFFFF',
+                            color: 'var(--primary-color)',
+                            fontSize: '12px',
+                            fontWeight: '700',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Edit {defaultBranch.name_en}
+                        </button>
+                      </>
+                    ) : (
+                      <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#7f8c8d' }}>
+                        This branch has its own menu only.
+                      </p>
+                    )}
                   </div>
                   <div className="company-select-wrapper" style={{ width: '220px' }}>
                     <select 
@@ -2349,6 +2503,54 @@ export default function Dashboard() {
                   )}
 
                   <div className="categories-list">
+                    {isSharingBranch && sharedCategories.map(cat => {
+                      const isCatOff = excludedCategoryIds.has(cat.id);
+                      const isCatOn = !isCatOff;
+                      return (
+                        <div
+                          key={cat.id}
+                          className={`cat-list-item cat-list-item-shared ${selectedCatId === cat.id ? 'active' : ''} ${isCatOff ? 'is-excluded' : ''}`}
+                          onClick={() => {
+                            setSelectedCatId(cat.id);
+                            setEditingCatId(null);
+                          }}
+                        >
+                          <div className="cat-details-row">
+                            <div className="cat-circle-thumbnail">
+                              {cat.image_url ? <img src={cat.image_url} alt="" /> : null}
+                            </div>
+                            <div className="cat-details">
+                              <div className="shared-cat-title-row">
+                                <span className="cat-title-en">{cat.name_en}</span>
+                                <span className="shared-menu-badge">Main menu</span>
+                              </div>
+                              <span className="cat-title-ar">{cat.name_ar}</span>
+                            </div>
+                          </div>
+                          <div className="shared-switch-row" onClick={e => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={isCatOn}
+                              aria-label="On at this branch"
+                              disabled={isLocked}
+                              onClick={() => handleToggleSharedExclusion({ categoryId: cat.id })}
+                              className={`avail-toggle ${isCatOn ? 'is-on' : 'is-off'}`}
+                            >
+                              <span className="avail-toggle__knob" />
+                            </button>
+                            <span className={`shared-switch-label ${isCatOn ? 'is-on' : 'is-off'}`}>
+                              On at this branch
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {isSharingBranch && (
+                      <div className="menu-branch-only-heading">This branch only</div>
+                    )}
+
                     {categories.map((cat, idx) => (
                       <div 
                         key={cat.id} 
@@ -2468,17 +2670,21 @@ export default function Dashboard() {
                       </div>
                     ))}
                     
-                    {categories.length === 0 && <div className="empty-state">No categories created yet.</div>}
+                    {categories.length === 0 && (
+                      <div className="empty-state">
+                        {isSharingBranch ? 'No branch-only categories yet.' : 'No categories created yet.'}
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 {/* Right Products Panel */}
                 <div className="products-panel">
-                  <div className="panel-header">
+                  <div className="panel-header" style={{ flexWrap: 'wrap', gap: '10px' }}>
                     <h3>
                       Products inside <em>{activeCategory ? activeCategory.name_en : 'Selected Category'}</em>
                     </h3>
-                    {!isLocked && (
+                    {!isLocked && !isSelectedCategoryShared && (
                       <button 
                         className="btn-add-primary"
                         disabled={categories.length === 0}
@@ -2487,10 +2693,107 @@ export default function Dashboard() {
                         + Add Product
                       </button>
                     )}
+                    {isSelectedCategoryShared && (
+                      <p style={{ margin: 0, fontSize: '12px', color: '#7f8c8d', width: '100%' }}>
+                        Shared category - add items in {defaultBranch?.name_en || 'the default branch'}, or create a category under This branch only.
+                      </p>
+                    )}
                   </div>
 
                   <div className="products-grid-dashboard">
-                    {filteredProducts.map(p => (
+                    {isSelectedCategoryShared && isSelectedSharedCatExcluded && (
+                      <div className="shared-cat-off-banner">
+                        Category is switched off at this branch.
+                      </div>
+                    )}
+
+                    {isSelectedCategoryShared ? (
+                      filteredProducts.map(p => {
+                        const prodOn = !isSelectedSharedCatExcluded && !excludedProductIds.has(p.id);
+                        return (
+                          <div
+                            key={p.id}
+                            className={`product-dash-card ${!prodOn ? 'dash-unavailable' : ''}`}
+                          >
+                            <div className="product-dash-img">
+                              {p.image_url ? <img src={p.image_url} alt="" /> : <div className="no-img-placeholder">No Image</div>}
+                            </div>
+                            <div className="product-dash-details">
+                              <div className="product-dash-header">
+                                <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                  <span>{p.name_en} / {p.name_ar}</span>
+                                  <span className="shared-menu-badge">Main menu</span>
+                                  {p.coupon_category && (
+                                    <span
+                                      style={{
+                                        fontSize: '10px',
+                                        fontWeight: '800',
+                                        padding: '2px 6px',
+                                        borderRadius: '4px',
+                                        backgroundColor: `${company?.secondary_color || '#E06A3B'}18`,
+                                        color: company?.secondary_color || '#E06A3B',
+                                        textTransform: 'uppercase',
+                                        letterSpacing: '0.5px',
+                                        display: 'inline-block'
+                                      }}
+                                    >
+                                      {p.coupon_category === 'main_course' ? 'MAIN' : p.coupon_category === 'dessert' ? 'DESSERT' : 'BEVERAGE'}
+                                    </span>
+                                  )}
+                                </h4>
+                                <span className="price-tag">{currencySymbol} {p.price}</span>
+                              </div>
+                              <p className="product-dash-desc">{p.description_en || 'No description available.'}</p>
+
+                              <div className="product-dash-metadata-row">
+                                {p.tags && p.tags.map(tslug => {
+                                  const tag = tagsList.find(t => t.slug === tslug);
+                                  return tag ? (
+                                    <span key={tslug} className="p-badge tag" style={{ backgroundColor: `${tag.color}18`, color: tag.color }}>
+                                      {tag.name_en}
+                                    </span>
+                                  ) : null;
+                                })}
+                                {p.allergens && p.allergens.map(aslug => {
+                                  const allergen = allergensList.find(a => a.slug === aslug);
+                                  return allergen ? (
+                                    <span key={aslug} className="p-badge allergen" title={allergen.name_en}>
+                                      {allergen.icon} {allergen.name_en}
+                                    </span>
+                                  ) : null;
+                                })}
+                              </div>
+
+                              <div className="product-dash-footer" style={{ flexWrap: 'wrap' }}>
+                                <div className="shared-switch-row" style={{ marginTop: 0, paddingTop: 0, borderTop: 'none' }}>
+                                  <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={prodOn}
+                                    aria-label="On at this branch"
+                                    disabled={isLocked || isSelectedSharedCatExcluded}
+                                    onClick={() => handleToggleSharedExclusion({ productId: p.id })}
+                                    className={`avail-toggle ${prodOn ? 'is-on' : 'is-off'}`}
+                                  >
+                                    <span className="avail-toggle__knob" />
+                                  </button>
+                                  <span className={`shared-switch-label ${prodOn ? 'is-on' : 'is-off'}`}>
+                                    On at this branch
+                                  </span>
+                                </div>
+                                {isSelectedSharedCatExcluded && (
+                                  <span style={{ fontSize: '12px', color: '#7f8c8d' }}>
+                                    Category is switched off at this branch.
+                                  </span>
+                                )}
+                                {p.calories && <span className="cal-badge">{p.calories} kcal</span>}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })
+                    ) : (
+                      filteredProducts.map(p => (
                       <div 
                         key={p.id} 
                         className={`product-dash-card ${!p.is_available ? 'dash-unavailable' : ''} ${draggingProdId === p.id ? 'dragging' : ''} ${dragOverProdId === p.id ? 'dragover' : ''}`}
@@ -2627,12 +2930,15 @@ export default function Dashboard() {
                           </div>
                         </div>
                       </div>
-                    ))}
+                    ))
+                    )}
 
                     {filteredProducts.length === 0 && (
                       <div className="empty-state-products">
                         <h3>No products in this category</h3>
-                        <p>Click "Add Product" above to build your menu offerings.</p>
+                        {!isSelectedCategoryShared && (
+                          <p>Click "Add Product" above to build your menu offerings.</p>
+                        )}
                       </div>
                     )}
                   </div>
@@ -3280,6 +3586,22 @@ export default function Dashboard() {
                     </label>
                   </div>
                 </div>
+
+                {!(editingBranch?.is_default || branchForm.is_default) && (
+                  <div className="form-group checkbox-group" style={{ marginTop: '12px' }}>
+                    <label className="checkbox-label" style={{ margin: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={branchForm.use_default_menu}
+                        onChange={e => setBranchForm({ ...branchForm, use_default_menu: e.target.checked })}
+                      />
+                      <span>Show the default branch's menu</span>
+                    </label>
+                    <p style={{ margin: '4px 0 0 24px', fontSize: '12px', color: '#7f8c8d', lineHeight: '1.4' }}>
+                      This branch shows every item of the default branch. You can switch items off per branch.
+                    </p>
+                  </div>
+                )}
               </fieldset>
 
               <footer className="modal-footer-btn-row" style={{ marginTop: '20px' }}>

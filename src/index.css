@@ -4387,5 +4387,150 @@ body[dir="rtl"] .cover-install-btn {
   }
 }
 
+/* Shared branch menu styles (Phase 42) */
+.cat-list-item-shared {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.cat-list-item-shared.is-excluded {
+  opacity: 0.65;
+}
+
+.shared-cat-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.shared-menu-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(14, 124, 123, 0.12);
+  color: var(--secondary-color, #0E7C7B);
+  white-space: nowrap;
+}
+
+.shared-switch-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.shared-switch-label {
+  font-size: 12px;
+  font-weight: 600;
+  user-select: none;
+}
+
+.shared-switch-label.is-on {
+  color: var(--text, #14110F);
+}
+
+.shared-switch-label.is-off {
+  color: var(--text-soft, #888);
+}
+
+.menu-branch-only-heading {
+  margin: 12px 0 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-soft);
+}
+
+.shared-cat-off-banner {
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #FAF8F5;
+  border: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* Super admin company branches table - stacks cleanly on phones (no sideways scroll at 375px) */
+.admin-branches-table thead th,
+.admin-branches-table tbody td {
+  padding: 12px 14px;
+}
+
+.admin-branch-name-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+@media (max-width: 820px) {
+  .admin-branches-table,
+  .admin-branches-table tbody,
+  .admin-branches-table tr,
+  .admin-branches-table td {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .admin-branches-table thead {
+    display: none;
+  }
+
+  .admin-branches-table tbody tr {
+    padding: 14px;
+    border: 1px solid var(--border, #EBEBEB);
+    border-radius: 10px;
+    margin-bottom: 12px;
+    background: #FAF8F5;
+  }
+
+  .admin-branches-table tbody tr:last-child {
+    margin-bottom: 0;
+  }
+
+  .admin-branches-table tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.04);
+    word-break: break-word;
+  }
+
+  .admin-branches-table tbody td:empty {
+    display: none;
+  }
+
+  .admin-branches-table tbody td:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .admin-branches-table tbody td::before {
+    content: attr(data-label);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--text-soft, #71717a);
+    flex-shrink: 0;
+  }
+
+  .admin-branches-table tbody td.admin-branch-action-cell {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 
 

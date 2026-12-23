@@ -1,18 +1,82 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { adminListCompanies, adminChangeCompanyStatus, adminResetOwnerPassword } from '../../services/adminService.js';
+import {
+  adminListCompanies,
+  adminChangeCompanyStatus,
+  adminResetOwnerPassword,
+  adminCompanyBranches,
+  adminDeleteBranch
+} from '../../services/adminService.js';
 import QSuccessToast from '../../components/QSuccessToast.jsx';
+
+const BLOCKER_MESSAGES = {
+  default_branch: 'Default branch - make another branch the default first.',
+  last_branch: 'The only branch of this company.',
+  erp_history: 'Has ERP sales or accounting records - set it inactive instead.'
+};
+
+function getBranchImpactItems(branch) {
+  const items = [];
+  const ownCats = Number(branch.own_categories) || 0;
+  const ownProds = Number(branch.own_products) || 0;
+  const tableOrders = Number(branch.table_orders) || 0;
+  const posTerminals = Number(branch.pos_terminals) || 0;
+  const keptOrders = (Number(branch.orders) || 0) + (Number(branch.quick_orders) || 0);
+  const displays = Number(branch.displays) || 0;
+  const excludedItems = Number(branch.excluded_items) || 0;
+
+  if (ownCats > 0 || ownProds > 0) {
+    items.push(`${ownCats} categories and ${ownProds} products of this branch will be deleted`);
+  }
+  if (tableOrders > 0) {
+    items.push(`${tableOrders} table orders will be deleted`);
+  }
+  if (posTerminals > 0) {
+    items.push(`${posTerminals} POS terminals and their printers will be removed`);
+  }
+  if (keptOrders > 0 || displays > 0) {
+    items.push(`${keptOrders} orders and ${displays} screens will be kept but no longer linked to a branch`);
+  }
+  if (excludedItems > 0) {
+    items.push(`${excludedItems} switched-off items will be cleared`);
+  }
+  return items;
+}
 
 export default function AdminCompanyDetail() {
   const { companyId } = useParams();
   const navigate = useNavigate();
   const [company, setCompany] = useState(null);
+  const [branches, setBranches] = useState([]);
+  const [branchesLoading, setBranchesLoading] = useState(false);
+  const [branchesError, setBranchesError] = useState('');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [toast, setToast] = useState('');
 
   // Modals state
   const [reasonModal, setReasonModal] = useState({ show: false, targetStatus: null, reason: '' });
+  const [deleteBranchModal, setDeleteBranchModal] = useState({
+    show: false,
+    branch: null,
+    confirmName: '',
+    submitting: false,
+    error: ''
+  });
+
+  const loadBranches = async (cid) => {
+    setBranchesLoading(true);
+    setBranchesError('');
+    try {
+      const list = await adminCompanyBranches(cid);
+      setBranches(list);
+    } catch (err) {
+      console.error(err);
+      setBranchesError(err.message || 'Failed to retrieve branches.');
+    } finally {
+      setBranchesLoading(false);
+    }
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -24,6 +88,7 @@ export default function AdminCompanyDetail() {
         throw new Error('Restaurant company not found.');
       }
       setCompany(found);
+      loadBranches(found.id);
     } catch (err) {
       console.error(err);
       setErrorMsg(err.message || 'Failed to retrieve company details.');
@@ -60,6 +125,48 @@ export default function AdminCompanyDetail() {
 
   const handleOpenReasonModal = (targetStatus) => {
     setReasonModal({ show: true, targetStatus, reason: '' });
+  };
+
+  const handleOpenDeleteBranchModal = (branch) => {
+    setDeleteBranchModal({
+      show: true,
+      branch,
+      confirmName: '',
+      submitting: false,
+      error: ''
+    });
+  };
+
+  const handleConfirmDeleteBranch = async (e) => {
+    e.preventDefault();
+    const target = deleteBranchModal.branch;
+    if (!target || deleteBranchModal.submitting) return;
+    const trimmed = deleteBranchModal.confirmName.trim();
+    if (trimmed !== target.name_en) return;
+
+    setDeleteBranchModal(prev => ({ ...prev, submitting: true, error: '' }));
+    try {
+      await adminDeleteBranch(target.id, trimmed);
+      setDeleteBranchModal({
+        show: false,
+        branch: null,
+        confirmName: '',
+        submitting: false,
+        error: ''
+      });
+      triggerToast('Branch deleted');
+      await loadData();
+    } catch (err) {
+      console.error(err);
+      const raw = String(err?.message || '');
+      let plainMsg = err?.message || 'Failed to delete branch.';
+      if (raw.includes('name_mismatch')) {
+        plainMsg = 'The name does not match.';
+      } else if (raw.includes('cannot_delete')) {
+        plainMsg = 'This branch can no longer be deleted.';
+      }
+      setDeleteBranchModal(prev => ({ ...prev, submitting: false, error: plainMsg }));
+    }
   };
 
   const handlePasswordReset = async () => {
@@ -389,6 +496,288 @@ export default function AdminCompanyDetail() {
         </div>
 
       </div>
+
+      {/* Branches Card */}
+      <div style={{
+        marginTop: '24px',
+        backgroundColor: '#FFFFFF',
+        border: '1px solid var(--border)',
+        borderRadius: '12px',
+        padding: '24px',
+        boxShadow: '0 4px 15px rgba(0,0,0,0.02)'
+      }}>
+        <h4 style={{ margin: '0 0 16px 0', fontSize: '14px', fontWeight: '700', textTransform: 'uppercase', color: 'var(--text-soft)' }}>
+          Branches
+        </h4>
+
+        {branchesError && (
+          <div style={{
+            color: '#D32F2F',
+            background: '#FFEBEE',
+            padding: '12px 16px',
+            borderRadius: '8px',
+            marginBottom: '16px',
+            fontSize: '13px',
+            borderLeft: '4px solid #D32F2F'
+          }}>
+            {branchesError}
+          </div>
+        )}
+
+        {branchesLoading ? (
+          <div style={{ padding: '20px 0', color: 'var(--text-soft)', fontSize: '13px' }}>
+            Loading branches...
+          </div>
+        ) : branches.length === 0 ? (
+          <div style={{ padding: '20px 0', color: 'var(--text-soft)', fontSize: '13px' }}>
+            No branches found.
+          </div>
+        ) : (
+          <table className="admin-table admin-branches-table">
+            <thead>
+              <tr>
+                <th>Branch</th>
+                <th>Slug</th>
+                <th>Status</th>
+                <th>Menu</th>
+                <th>Own items</th>
+                <th>Orders</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {branches.map(b => {
+                const totalOrders = (Number(b.table_orders) || 0) + (Number(b.orders) || 0) + (Number(b.quick_orders) || 0);
+                const blockers = Array.isArray(b.blockers) ? b.blockers : [];
+                return (
+                  <tr key={b.id}>
+                    <td data-label="Branch">
+                      <div className="admin-branch-name-cell">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: '700', color: 'var(--text)' }}>{b.name_en}</span>
+                          {b.is_default && (
+                            <span style={{
+                              padding: '2px 8px',
+                              borderRadius: '10px',
+                              fontSize: '10px',
+                              fontWeight: '700',
+                              textTransform: 'uppercase',
+                              backgroundColor: 'var(--primary-soft)',
+                              color: 'var(--primary-color)'
+                            }}>
+                              Default
+                            </span>
+                          )}
+                        </div>
+                        {b.name_ar && (
+                          <span style={{ fontSize: '12px', color: 'var(--text-soft)', fontFamily: 'var(--font-ar)' }} dir="rtl">
+                            {b.name_ar}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td data-label="Slug">
+                      <code style={{ fontSize: '12px' }}>/{b.slug}</code>
+                    </td>
+                    <td data-label="Status">
+                      {b.is_active ? (
+                        <span style={{ padding: '3px 10px', borderRadius: '12px', fontSize: '11px', fontWeight: '700', backgroundColor: '#D1FAE5', color: '#059669' }}>
+                          Active
+                        </span>
+                      ) : (
+                        <span style={{ padding: '3px 10px', borderRadius: '12px', fontSize: '11px', fontWeight: '700', backgroundColor: '#F3F4F6', color: '#6B7280' }}>
+                          Inactive
+                        </span>
+                      )}
+                    </td>
+                    <td data-label="Menu">
+                      {b.is_default ? null : (
+                        <span style={{ fontSize: '13px', color: 'var(--text)' }}>
+                          {b.use_default_menu !== false ? 'Shares main menu' : 'Own menu'}
+                        </span>
+                      )}
+                    </td>
+                    <td data-label="Own items">
+                      <span style={{ fontSize: '13px', color: 'var(--text)' }}>
+                        {Number(b.own_categories) || 0} categories, {Number(b.own_products) || 0} products
+                      </span>
+                    </td>
+                    <td data-label="Orders">
+                      <span style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text)' }}>
+                        {totalOrders}
+                      </span>
+                    </td>
+                    <td data-label="Action" className="admin-branch-action-cell">
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-start' }}>
+                        <button
+                          type="button"
+                          disabled={!b.can_delete}
+                          onClick={() => handleOpenDeleteBranchModal(b)}
+                          style={{
+                            padding: '7px 14px',
+                            borderRadius: '8px',
+                            border: 'none',
+                            backgroundColor: '#DC2626',
+                            color: '#FFFFFF',
+                            fontWeight: '700',
+                            fontSize: '12px',
+                            cursor: b.can_delete ? 'pointer' : 'not-allowed',
+                            opacity: b.can_delete ? 1 : 0.45
+                          }}
+                        >
+                          Delete
+                        </button>
+                        {!b.can_delete && blockers.length > 0 && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                            {blockers.map(code => (
+                              <span key={code} style={{ fontSize: '11px', color: 'var(--text-soft)', lineHeight: '1.35' }}>
+                                {BLOCKER_MESSAGES[code] || code}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Delete Branch Confirmation Modal */}
+      {deleteBranchModal.show && deleteBranchModal.branch && (() => {
+        const target = deleteBranchModal.branch;
+        const impactItems = getBranchImpactItems(target);
+        const canConfirm = deleteBranchModal.confirmName.trim() === target.name_en && !deleteBranchModal.submitting;
+        return (
+          <div style={{
+            position: 'fixed',
+            top: 0, left: 0, right: 0, bottom: 0,
+            backgroundColor: 'rgba(0,0,0,0.4)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 9999,
+            padding: '16px'
+          }}>
+            <div style={{
+              background: '#FFFFFF',
+              borderRadius: '12px',
+              padding: '24px',
+              width: '100%',
+              maxWidth: '460px',
+              boxShadow: '0 20px 40px rgba(0,0,0,0.15)',
+              boxSizing: 'border-box'
+            }}>
+              <h3 style={{
+                margin: '0 0 12px 0',
+                fontSize: '18px',
+                fontWeight: '700',
+                color: '#DC2626'
+              }}>
+                Delete branch {target.name_en}?
+              </h3>
+
+              <p style={{ margin: '0 0 12px 0', fontSize: '13px', color: 'var(--text-soft)', lineHeight: '1.4' }}>
+                This cannot be undone.
+              </p>
+
+              {impactItems.length > 0 && (
+                <ul style={{
+                  margin: '0 0 16px 0',
+                  paddingLeft: '18px',
+                  fontSize: '13px',
+                  color: 'var(--text)',
+                  lineHeight: '1.5',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px'
+                }}>
+                  {impactItems.map((line, idx) => (
+                    <li key={idx}>{line}</li>
+                  ))}
+                </ul>
+              )}
+
+              {deleteBranchModal.error && (
+                <div style={{
+                  color: '#D32F2F',
+                  background: '#FFEBEE',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  marginBottom: '14px',
+                  fontSize: '13px',
+                  borderLeft: '4px solid #D32F2F'
+                }}>
+                  {deleteBranchModal.error}
+                </div>
+              )}
+
+              <form onSubmit={handleConfirmDeleteBranch} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <label style={{ fontSize: '12px', fontWeight: '700' }}>
+                    Type the branch name to confirm
+                  </label>
+                  <input
+                    type="text"
+                    value={deleteBranchModal.confirmName}
+                    onChange={(e) => setDeleteBranchModal(prev => ({ ...prev, confirmName: e.target.value, error: '' }))}
+                    placeholder={target.name_en}
+                    style={{
+                      padding: '10px',
+                      borderRadius: '8px',
+                      border: '1px solid var(--border)',
+                      fontSize: '13px',
+                      outline: 'none',
+                      fontFamily: 'var(--font-en)',
+                      width: '100%',
+                      boxSizing: 'border-box'
+                    }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                  <button
+                    type="button"
+                    disabled={deleteBranchModal.submitting}
+                    onClick={() => setDeleteBranchModal({ show: false, branch: null, confirmName: '', submitting: false, error: '' })}
+                    style={{
+                      padding: '10px 16px',
+                      background: '#FAF8F5',
+                      border: '1px solid var(--border)',
+                      borderRadius: '8px',
+                      fontSize: '13px',
+                      fontWeight: '600',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={!canConfirm}
+                    style={{
+                      padding: '10px 16px',
+                      background: '#DC2626',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: '8px',
+                      fontSize: '13px',
+                      fontWeight: '700',
+                      cursor: canConfirm ? 'pointer' : 'not-allowed',
+                      opacity: canConfirm ? 1 : 0.45
+                    }}
+                  >
+                    {deleteBranchModal.submitting ? 'Deleting...' : 'Delete branch'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Reason Dialog Modal */}
       {reasonModal.show && (

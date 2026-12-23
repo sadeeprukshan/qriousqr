@@ -381,6 +381,78 @@ export async function deleteProduct(companyId, slug, id) {
 }
 
 // 4. Branches CRUD Services
+export async function getBranchExclusions(branchId) {
+  if (!branchId || isMockMode) return [];
+  const { data, error } = await supabase
+    .from('branch_menu_exclusions')
+    .select('id, branch_id, category_id, product_id')
+    .eq('branch_id', branchId);
+  if (error) throw error;
+  return data || [];
+}
+
+export async function setBranchMenuExcluded(branchId, { categoryId = null, productId = null } = {}, excluded) {
+  if (isMockMode) return null;
+  const { data, error } = await supabase.rpc('branch_menu_set_excluded', {
+    p_branch_id: branchId,
+    p_category_id: categoryId ?? null,
+    p_product_id: productId ?? null,
+    p_excluded: Boolean(excluded)
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function getSharedMenu(companyId, slug, branchId) {
+  if (!branchId || isMockMode) {
+    return { categories: [], products: [] };
+  }
+
+  const { data: branches, error: branchErr } = await supabase
+    .from('branches')
+    .select('id, is_default, use_default_menu')
+    .eq('company_id', companyId);
+  if (branchErr) throw branchErr;
+
+  const list = branches || [];
+  const branch = list.find(b => b.id === branchId);
+  const defaultBranch = list.find(b => b.is_default);
+
+  if (
+    !branch ||
+    branch.is_default ||
+    branch.use_default_menu === false ||
+    !defaultBranch ||
+    defaultBranch.id === branch.id
+  ) {
+    return { categories: [], products: [] };
+  }
+
+  const [catsRes, prodsRes] = await Promise.all([
+    supabase
+      .from('categories')
+      .select('*')
+      .eq('company_id', companyId)
+      .eq('branch_id', defaultBranch.id)
+      .order('sort_order'),
+    supabase
+      .from('products')
+      .select('*')
+      .eq('company_id', companyId)
+      .eq('branch_id', defaultBranch.id)
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true })
+  ]);
+
+  if (catsRes.error) throw catsRes.error;
+  if (prodsRes.error) throw prodsRes.error;
+
+  return {
+    categories: catsRes.data || [],
+    products: prodsRes.data || []
+  };
+}
+
 export async function getBranches(companyId, slug) {
   if (isMockMode) {
     const data = getMockData(slug);
@@ -396,6 +468,11 @@ export async function getBranches(companyId, slug) {
 }
 
 export async function addBranch(companyId, slug, branchData) {
+  const payload = {
+    ...branchData,
+    use_default_menu: branchData.use_default_menu !== undefined ? Boolean(branchData.use_default_menu) : true
+  };
+
   if (isMockMode) {
     const data = getMockData(slug);
     if (!data) throw new Error('Company not found');
@@ -404,14 +481,14 @@ export async function addBranch(companyId, slug, branchData) {
     
     const newId = 'branch-' + Math.random().toString(36).substring(2, 9);
     
-    if (branchData.is_default) {
+    if (payload.is_default) {
       data.company.branches.forEach(b => { b.is_default = false; });
     }
     
     const newBranch = {
       id: newId,
       company_id: companyId,
-      ...branchData,
+      ...payload,
       created_at: new Date().toISOString()
     };
     
@@ -420,13 +497,13 @@ export async function addBranch(companyId, slug, branchData) {
     return newBranch;
   }
 
-  if (branchData.is_default) {
+  if (payload.is_default) {
     await supabase.from('branches').update({ is_default: false }).eq('company_id', companyId);
   }
 
   const { data, error } = await supabase
     .from('branches')
-    .insert({ company_id: companyId, ...branchData })
+    .insert({ company_id: companyId, ...payload })
     .select()
     .single();
   if (error) throw error;
@@ -434,6 +511,11 @@ export async function addBranch(companyId, slug, branchData) {
 }
 
 export async function updateBranch(companyId, slug, id, branchData) {
+  const payload = { ...branchData };
+  if (payload.use_default_menu !== undefined) {
+    payload.use_default_menu = Boolean(payload.use_default_menu);
+  }
+
   if (isMockMode) {
     const data = getMockData(slug);
     if (!data) throw new Error('Company not found');
@@ -441,25 +523,25 @@ export async function updateBranch(companyId, slug, id, branchData) {
     const idx = data.company.branches.findIndex(b => b.id === id);
     if (idx === -1) throw new Error('Branch not found');
     
-    if (branchData.is_default) {
+    if (payload.is_default) {
       data.company.branches.forEach(b => { b.is_default = false; });
     }
     
     data.company.branches[idx] = {
       ...data.company.branches[idx],
-      ...branchData
+      ...payload
     };
     saveMockData(slug, data);
     return data.company.branches[idx];
   }
 
-  if (branchData.is_default) {
+  if (payload.is_default) {
     await supabase.from('branches').update({ is_default: false }).eq('company_id', companyId);
   }
 
   const { data, error } = await supabase
     .from('branches')
-    .update(branchData)
+    .update(payload)
     .eq('id', id)
     .select()
     .single();
@@ -474,6 +556,11 @@ export async function deleteBranch(companyId, slug, id) {
     
     const count = data.company.branches.length;
     if (count <= 1) throw new Error('You must have at least one branch.');
+
+    const target = data.company.branches.find(b => b.id === id);
+    if (target?.is_default) {
+      throw new Error('Make another branch the default first.');
+    }
     
     data.company.branches = data.company.branches.filter(b => b.id !== id);
     
@@ -485,14 +572,26 @@ export async function deleteBranch(companyId, slug, id) {
     return true;
   }
 
-  const { data: countData, error: countErr } = await supabase
+  const { count, error: countErr } = await supabase
     .from('branches')
     .select('id', { count: 'exact', head: true })
     .eq('company_id', companyId);
     
   if (countErr) throw countErr;
-  if (countData && countData.length <= 1) {
+  if ((count ?? 0) <= 1) {
     throw new Error('You must have at least one branch.');
+  }
+
+  const { data: targetBranch, error: targetErr } = await supabase
+    .from('branches')
+    .select('id, is_default')
+    .eq('id', id)
+    .eq('company_id', companyId)
+    .maybeSingle();
+
+  if (targetErr) throw targetErr;
+  if (targetBranch?.is_default) {
+    throw new Error('Make another branch the default first.');
   }
 
   const { error } = await supabase

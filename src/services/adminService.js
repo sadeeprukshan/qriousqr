@@ -192,3 +192,22 @@ export async function adminDeleteCustomer(id) {
   const { error } = await supabase.from('customers').delete().eq('id', id);
   if (error) throw error;
 }
+
+export async function adminCompanyBranches(companyId) {
+  if (isMockMode) return [];
+  const { data, error } = await supabase.rpc('admin_company_branches', {
+    p_company_id: companyId
+  });
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+}
+
+export async function adminDeleteBranch(branchId, confirmName) {
+  if (isMockMode) return null;
+  const { data, error } = await supabase.rpc('admin_delete_branch', {
+    p_branch_id: branchId,
+    p_confirm_name: confirmName
+  });
+  if (error) throw error;
+  return data;
+}

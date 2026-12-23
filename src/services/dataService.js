@@ -1,4 +1,5 @@
 import { supabase, isMockMode } from '../supabaseClient.js';
+import { buildBranchMenu } from '../lib/branchMenu.js';
 
 export const ALLERGENS = [
   { slug: 'gluten', name_en: 'Gluten', name_ar: 'الجلوتين', icon: '🌾', sort_order: 1 },
@@ -455,14 +456,15 @@ export async function loadMenu(slug, branchSlug) {
       (!branchSlug ? (branches.find(b => b.is_default) || branches[0]) : null);
     if (!branch) return { company: data.company, branch: null, categories: [], products: [], branches };
 
-    const categories = (data.categories || []).filter(c => c.branch_id === branch.id);
-    const products = (data.products || []).filter(p => p.branch_id === branch.id);
-    products.sort((a, b) => {
-      const orderA = a.sort_order ?? 0;
-      const orderB = b.sort_order ?? 0;
-      if (orderA !== orderB) return orderA - orderB;
-      return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+    const built = buildBranchMenu({
+      branch,
+      branches,
+      categories: data.categories || [],
+      products: data.products || [],
+      exclusions: []
     });
+    const categories = built.categories.map((c, idx) => ({ ...c, sort_order: idx }));
+    const products = built.products;
 
     return { company: data.company, branch, categories, products, branches };
   }
@@ -493,14 +495,20 @@ export async function loadMenu(slug, branchSlug) {
     return { company, branch: null, categories: [], products: [], branches };
   }
 
-  const categories = (categoriesRes.data || []).filter(c => c.branch_id === branch.id);
-  const products = (productsRes.data || []).filter(p => p.branch_id === branch.id);
-  products.sort((a, b) => {
-    const orderA = a.sort_order ?? 0;
-    const orderB = b.sort_order ?? 0;
-    if (orderA !== orderB) return orderA - orderB;
-    return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+  const { data: exclusionsData } = await supabase
+    .from('branch_menu_exclusions')
+    .select('category_id, product_id')
+    .eq('branch_id', branch.id);
+
+  const built = buildBranchMenu({
+    branch,
+    branches,
+    categories: categoriesRes.data || [],
+    products: productsRes.data || [],
+    exclusions: exclusionsData || []
   });
+  const categories = built.categories.map((c, idx) => ({ ...c, sort_order: idx }));
+  const products = built.products;
 
   return { company, branch, categories, products, branches };
 }
